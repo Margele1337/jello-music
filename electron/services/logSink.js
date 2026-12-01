@@ -15,6 +15,7 @@ let writing = false;
 let pending = [];
 let memoryLines = [];
 let consoleHooked = false;
+let fatalHandling = false;
 
 export const getLogFilePath = () => logFilePath;
 
@@ -34,6 +35,7 @@ const drain = () => {
   if (writing || !pending.length || !logFilePath) return;
   const batch = pending.splice(0, pending.length);
   writing = true;
+  rotateIfNeeded();
   fs.appendFile(logFilePath, `${batch.join('\n')}\n`, (error) => {
     writing = false;
     if (error) console.warn('[log] 写入日志文件失败:', error.message);
@@ -101,13 +103,28 @@ export const initLogSink = () => {  logFilePath = path.join(app.getPath('userDat
     };
   }
   process.on('uncaughtException', (error) => {
-    appendLine(formatLine('FATAL', [error?.stack || error]));
-    scheduleFlush();
+    if (fatalHandling) return;
+    fatalHandling = true;
+    const detail = String(error?.stack || error);
+    appendLine(formatLine('FATAL', [detail]));
+    flushLogs();
+    try {
+      process.stderr.write(`[FATAL] ${detail}\n`);
+    } catch {
+      /* ignore */
+    }
+    try {
+      dialog.showErrorBox('Jello Music 发生严重错误', detail);
+    } catch {
+      /* 对话框不可用时跳过 */
+    }
+    app.exit(1);
   });
   process.on('exit', () => {
     // 退出时同步落盘：异步 append 在 app.quit 之后不会再有机会执行
     if (!logFilePath || !pending.length) return;
     try {
+      rotateIfNeeded();
       fs.appendFileSync(logFilePath, `${pending.join('\n')}\n`);
       pending = [];
     } catch {
@@ -119,6 +136,7 @@ export const initLogSink = () => {  logFilePath = path.join(app.getPath('userDat
 export const flushLogs = () => {
   if (!logFilePath || !pending.length) return;
   try {
+    rotateIfNeeded();
     fs.appendFileSync(logFilePath, `${pending.join('\n')}\n`);
     pending = [];
   } catch {

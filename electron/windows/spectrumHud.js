@@ -209,14 +209,19 @@ const disableDwmTransitions = (win) => {
   dwmDisableStarted = true;
   // 句柄同步取：异步间隙窗口理论上可能已被销毁
   const handle = win.getNativeWindowHandle();
+  const hwnd = handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0);
   import('koffi')
     .then((module) => {
+      if (win.isDestroyed()) return;
       const koffi = module.default || module;
       // 结构体名不能与 fullscreenWatcher 的 DWMDWORD 重名：koffi 全局注册
-      const dword = koffi.struct('SpectrumDwmDword', { value: 'uint32' });
+      koffi.struct('SpectrumDwmDword', { value: 'uint32' });
       const dwmapi = koffi.load('dwmapi.dll');
-      const setAttribute = dwmapi.func('long __stdcall DwmSetWindowAttribute(void*, uint32, _In_ SpectrumDwmDword*, uint32)');
-      setAttribute(handle, 3, { value: 1 }, 4);
+      const setAttribute = dwmapi.func('long __stdcall DwmSetWindowAttribute(uintptr_t, uint32, _In_ SpectrumDwmDword*, uint32)');
+      const hr = setAttribute(hwnd, 3, { value: 1 }, 4);
+      if (hr !== 0) {
+        console.warn('[spectrumHud] DwmSetWindowAttribute failed:', hr);
+      }
     })
     .catch(() => {});
 };

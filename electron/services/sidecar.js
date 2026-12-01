@@ -36,6 +36,8 @@ const MAX_CRASH_PROMPTS = 3;
 let child = null;
 let baseUrl = '';
 let starting = null;
+let stopping = null;
+let restarting = null;
 let sidecarToken = '';
 // 复用（adopt）来的实例没有 child 句柄：只能靠守卫的受 token 保护自杀路由让它退出
 let adoptedPort = 0;
@@ -121,11 +123,15 @@ const probeCompatible = async (port, token) => {
 
 // 有界就绪轮询：TCP 建连只说明端口在听，进程可能还在 require 上游模块；
 // 用固定间隔轮询端口并把总时长卡在 timeoutMs 内，超时明确失败而不是无限等
-const waitForPort = (port, timeoutMs = START_TIMEOUT_MS) => new Promise((resolve, reject) => {
+const waitForPort = (port, proc = null, timeoutMs = START_TIMEOUT_MS) => new Promise((resolve, reject) => {
   const deadline = Date.now() + timeoutMs;
   const tick = async () => {
-    if (child === null && intentionalStop) {
+    if (intentionalStop) {
       reject(new Error('sidecar stopped before ready'));
+      return;
+    }
+    if (proc && child !== proc) {
+      reject(new Error('sidecar exited before ready'));
       return;
     }
     if (await isPortOpen(port, 1000)) {
@@ -184,7 +190,7 @@ const spawnSidecar = async (port, platform) => {
   // （http/https 代理）；socks 系它不支持，那部分只有 Chromium 网络栈能吃到。
   const sidecarProxy = proxyUrlForSidecar(getSettings());
 
-  child = spawn(process.execPath, [wrapper, `--port=${port}`, `--platform=${platform}`], {
+  const proc = spawn(process.execPath, [wrapper, `--port=${port}`, `--platform=${platform}`], {
     cwd: apiDir,
     env: {
       ...process.env,
@@ -198,18 +204,22 @@ const spawnSidecar = async (port, platform) => {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe']
   });
+  child = proc;
   sidecarToken = token;
   if (sidecarProxy) console.log('[sidecar] 出站代理已启用（仅 http/https 生效）');
 
-  child.stdout.on('data', () => {});
-  child.stderr.on('data', (data) => {
+  proc.stdout.on('data', () => {});
+  proc.stderr.on('data', (data) => {
     const text = String(data).trim();
     if (text) console.error('[sidecar]', text.slice(0, 500));
   });
-  child.once('error', (error) => {
+  proc.once('error', (error) => {
     console.error('[sidecar] 进程错误:', error.message);
   });
-  child.once('exit', (code, signal) => {
+  proc.once('exit', (code, signal) => {
+    // 只有当前仍由本模块持有的活跃实例退出时才清状态，
+    // 防止重试 kill 掉的旧进程异步退出把新实例状态清零
+    if (child !== proc) return;
     child = null;
     baseUrl = '';
     sidecarToken = '';
@@ -222,7 +232,10 @@ const spawnSidecar = async (port, platform) => {
     if (readyAnnounced) void promptSidecarCrash(detail);
   });
 
-  await waitForPort(port);
+  await waitForPort(port, proc);
+  if (intentionalStop || child !== proc) {
+    throw new Error('sidecar stopped before ready');
+  }
   baseUrl = `http://127.0.0.1:${port}`;
   readyAnnounced = true;
   crashPromptCount = 0;
@@ -231,6 +244,7 @@ const spawnSidecar = async (port, platform) => {
 };
 
 export const startSidecar = async ({ platform } = {}) => {
+  if (intentionalStop) throw new Error('sidecar is stopped');
   if (baseUrl) return baseUrl;
   if (starting) return starting;
   // 平台只在显式传入时定格；restartSidecar 已在 stop 之前钉住目标平台，
@@ -242,6 +256,7 @@ export const startSidecar = async ({ platform } = {}) => {
     // 复用上一轮遗留的兼容实例（dev 热重启 / 崩溃后未回收的子进程仍在监听随机端口）
     const persisted = readPersistedState();
     if (persisted && persisted.platform === currentPlatform && await probeCompatible(persisted.port, persisted.token)) {
+      if (intentionalStop) throw new Error('sidecar is stopped');
       sidecarToken = persisted.token;
       baseUrl = `http://127.0.0.1:${persisted.port}`;
       adoptedPort = persisted.port;
@@ -256,6 +271,7 @@ export const startSidecar = async ({ platform } = {}) => {
     // 随机端口在 getFreePort 与 sidecar 真正 bind 之间可能被别的进程抢走
     // （Windows 上 ephemeral 端口段撞车很常见），失败就换端口重来
     for (let attempt = 0; attempt < SPAWN_RETRIES; attempt += 1) {
+      if (intentionalStop) throw new Error('sidecar is stopped');
       try {
         const port = await getFreePort();
         return await spawnSidecar(port, currentPlatform);
@@ -293,6 +309,22 @@ export const waitForSidecar = async (timeoutMs = 10000) => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (baseUrl) return baseUrl;
+    if (restarting) {
+      try {
+        return await restarting;
+      } catch {
+        return '';
+      }
+    }
+    if (intentionalStop) return '';
+    if (stopping) {
+      try {
+        await stopping;
+      } catch {
+        /* ignore */
+      }
+      continue;
+    }
     if (starting) {
       try {
         return await starting;
@@ -330,47 +362,65 @@ const stopAdoptedInstance = async () => {
 
 export const stopSidecar = async () => {
   intentionalStop = true;
-  if (starting) {
-    try {
-      await starting;
-    } catch {
-      /* starting already failed */
+  if (stopping) return stopping;
+  stopping = (async () => {
+    if (starting) {
+      try {
+        await starting;
+      } catch {
+        /* starting already failed */
+      }
     }
-  }
 
-  const current = child;
-  child = null;
-  baseUrl = '';
-  readyAnnounced = false;
-  // 顺序要紧：/__jello-shutdown 要校验本次 launch 的 token，先清空 sidecarToken
-  // 就再也调不动被复用的实例；状态文件也只在它确实退出后才删，
-  // 否则下次启动既找不到它、又杀不掉它，本机就会留下永久孤儿进程
-  const adoptedStopped = await stopAdoptedInstance();
-  sidecarToken = '';
-  if (adoptedStopped) clearPersistedState();
-  if (!current || current.killed) return;
+    const current = child;
+    child = null;
+    baseUrl = '';
+    readyAnnounced = false;
+    // 顺序要紧：/__jello-shutdown 要校验本次 launch 的 token，先清空 sidecarToken
+    // 就再也调不动被复用的实例；状态文件也只在它确实退出后才删，
+    // 否则下次启动既找不到它、又杀不掉它，本机就会留下永久孤儿进程
+    const adoptedStopped = await stopAdoptedInstance();
+    sidecarToken = '';
+    if (adoptedStopped) clearPersistedState();
+    if (!current || current.killed) return;
 
-  await new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-    current.once('exit', finish);
-    current.kill();
-    setTimeout(finish, 3000);
+    await new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      current.once('exit', finish);
+      current.kill();
+      setTimeout(finish, 3000);
+    });
+  })().finally(() => {
+    stopping = null;
   });
+  return stopping;
 };
 
 export const restartSidecar = async (options = {}) => {
   // 目标平台必须先于 stop 定格：stop→start 之间（秒级）进来的请求会经
-  // waitForSidecar 自动拉起实例，拿到的必须是新平台，否则数据源切换会被
+  // waitForSidecar 等待本次重启结果，拿到的必须是新平台，否则数据源切换会被
   // 旧平台实例「抢跑」，表现成切了没生效
   if (options.platform) currentPlatform = options.platform === 'official' ? 'official' : 'lite';
-  await stopSidecar();
-  intentionalStop = false;
-  return startSidecar();
+  if (restarting) {
+    try {
+      await restarting;
+    } catch {
+      /* continue with fresh restart */
+    }
+  }
+  restarting = (async () => {
+    await stopSidecar();
+    intentionalStop = false;
+    return startSidecar();
+  })().finally(() => {
+    restarting = null;
+  });
+  return restarting;
 };
 
 // 主进程用来接 sidecar 状态变化（崩溃/复用），避免 service 反向依赖窗口层

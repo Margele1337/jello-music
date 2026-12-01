@@ -13,6 +13,7 @@ test('document directives stay locked down', () => {
   assert.match(policy, /^default-src 'self';/);
   assert.match(policy, /script-src 'self'/);
   assert.match(policy, /style-src 'self' 'unsafe-inline'/);
+  assert.match(policy, /font-src 'self' data:/);
   assert.match(policy, /img-src 'self' data: https:/);
 });
 

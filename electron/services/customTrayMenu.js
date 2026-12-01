@@ -35,12 +35,16 @@ class CustomTrayMenuService {
       return !!this.menuWindow && !this.menuWindow.isDestroyed() && this.menuWindow.webContents === sender;
     };
 
-    ipcMain.on('tray-menu:ready', () => {
+    ipcMain.on('tray-menu:ready', (event) => {
+      if (!isMenuSender(event)) return;
       if (this.pendingState) this.pushState(this.pendingState);
       else void this.refresh();
     });
 
-    ipcMain.on('tray-menu:hide', () => this.hide());
+    ipcMain.on('tray-menu:hide', (event) => {
+      if (!isMenuSender(event)) return;
+      this.hide();
+    });
 
     ipcMain.on('tray-menu:action', (event, action) => {
       if (!isMenuSender(event)) {

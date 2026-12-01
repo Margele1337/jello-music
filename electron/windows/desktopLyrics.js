@@ -12,6 +12,9 @@ let lastLyrics = { hash: '', title: '', artist: '', lines: [] };
 let lastProgress = { time: 0, playing: false };
 let lyricsFont = '';
 let boundsStore = null;
+let persistBoundsTimer = null;
+
+const PERSIST_BOUNDS_DEBOUNCE_MS = 250;
 
 const getBoundsStore = () => {
   if (!boundsStore) boundsStore = new Store({ name: 'desktop-lyrics-window' });
@@ -21,7 +24,7 @@ const getBoundsStore = () => {
 const defaultBounds = () => {
   const display = screen.getPrimaryDisplay();
   const area = display.workArea;
-  const width = Math.min(1000, Math.max(600, Math.round(area.width * 0.7)));
+  const width = Math.min(area.width, Math.min(1000, Math.max(800, Math.round(area.width * 0.7))));
   const height = 160;
   return {
     width,
@@ -53,13 +56,25 @@ const restoreBounds = () => {
   };
 };
 
-const persistBounds = () => {
+const persistBoundsNow = () => {
+  if (persistBoundsTimer) {
+    clearTimeout(persistBoundsTimer);
+    persistBoundsTimer = null;
+  }
   if (!lyricsWindow || lyricsWindow.isDestroyed()) return;
   try {
     getBoundsStore().set('bounds', lyricsWindow.getBounds());
   } catch {
     /* ignore */
   }
+};
+
+const schedulePersistBounds = () => {
+  if (persistBoundsTimer) clearTimeout(persistBoundsTimer);
+  persistBoundsTimer = setTimeout(() => {
+    persistBoundsTimer = null;
+    persistBoundsNow();
+  }, PERSIST_BOUNDS_DEBOUNCE_MS);
 };
 
 const isAllowedUrl = (url) => (
@@ -107,8 +122,8 @@ export const showDesktopLyrics = () => {
 
   lyricsWindow.setAlwaysOnTop(true, 'screen-saver');
   lyricsWindow.setIgnoreMouseEvents(true, { forward: true });
-  lyricsWindow.on('move', persistBounds);
-  lyricsWindow.on('resize', persistBounds);
+  lyricsWindow.on('move', schedulePersistBounds);
+  lyricsWindow.on('resize', schedulePersistBounds);
 
   lyricsWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) void shell.openExternal(url);
@@ -128,6 +143,10 @@ export const showDesktopLyrics = () => {
 
   lyricsWindow.once('ready-to-show', () => lyricsWindow?.showInactive());
   lyricsWindow.on('closed', () => {
+    if (persistBoundsTimer) {
+      clearTimeout(persistBoundsTimer);
+      persistBoundsTimer = null;
+    }
     lyricsWindow = null;
   });
 
@@ -143,6 +162,7 @@ export const showDesktopLyrics = () => {
 };
 
 export const destroyDesktopLyrics = () => {
+  if (persistBoundsTimer) persistBoundsNow();
   if (lyricsWindow && !lyricsWindow.isDestroyed()) lyricsWindow.destroy();
   lyricsWindow = null;
   lastLyrics = { hash: '', title: '', artist: '', lines: [] };

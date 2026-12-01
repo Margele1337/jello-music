@@ -787,11 +787,16 @@ const currentDisplayLevels = () => {
   return sigmaQueue.length ? sigmaQueue[0] : rawLevels;
 };
 
+let outputVolume = null;
+let outputMuted = false;
+
 // 音量走音频图（音量节点在频谱采集点之后），保证 FFT 输入与音量无关
 export const applyOutputVolume = (percent, muted) => {
   const linear = Math.max(0, Math.min(1, Number(percent) || 0));
+  outputVolume = linear;
+  outputMuted = !!muted;
   if (context && volumeGainNode) {
-    const target = muted ? 0 : linear;
+    const target = outputMuted ? 0 : linear;
     try {
       volumeGainNode.gain.setValueAtTime(target, context.currentTime);
     } catch {
@@ -853,8 +858,22 @@ export const setAudioOutputDevice = async (audio, deviceId) => {
   }
 };
 
+const initAudioGraph = async (audio) => {
+  if (!audio || typeof window === 'undefined') return false;
+  if (context) {
+    if (context.state === 'suspended') await context.resume();
+    return true;
+  }
+  if (!starting) {
+    starting = ensureGraph(audio).finally(() => {
+      starting = null;
+    });
+  }
+  return starting;
+};
+
 // 独立启用音频图（响度规格化/输出设备切换不需要开频谱）
-export const ensureAudioGraph = async (audio) => ensureGraph(audio);
+export const ensureAudioGraph = async (audio) => initAudioGraph(audio);
 
 // 播放诊断快照：音频图是否绑定、context 状态、各级增益与预读元素状态
 export const getAudioGraphDiagnostics = () => ({
@@ -946,10 +965,16 @@ const ensureGraph = async (audio) => {
     lookaheadSourceNode = lookaheadSource;
     lookaheadTapGainNode = lookaheadTapGain;
 
-    // 音量切到音频图：元素音量固定 1，FFT 输入与音量无关
+    // 音量切到音频图：元素音量固定 1，FFT 输入与音量无关；
+    // 未开频谱仅开音频图时 getVolume 为空，须回落到已记录的 outputVolume 或元素当前音量
+    const fallbackVolume = Number.isFinite(audio.volume) ? audio.volume : 1;
+    const targetVolume = getVolume
+      ? getVolume()
+      : (outputVolume !== null ? outputVolume : fallbackVolume);
+    const targetMuted = getMuted ? !!getMuted() : (outputMuted || !!audio.muted);
     audio.volume = 1;
     audio.muted = false;
-    applyOutputVolume(getVolume?.() ?? 1, !!getMuted?.());
+    applyOutputVolume(targetVolume, targetMuted);
 
     if (context.state === 'suspended') await context.resume();
     return true;
@@ -977,12 +1002,7 @@ export const startSpectrum = async (audio, handlers = {}) => {
   if (!sendFn) return false;
 
   enabled = true;
-  if (!starting) {
-    starting = ensureGraph(audio).finally(() => {
-      starting = null;
-    });
-  }
-  const ready = await starting;
+  const ready = await initAudioGraph(audio);
   if (!ready || !enabled) return false;
 
   resetQueue();
@@ -1011,11 +1031,11 @@ export const startSpectrum = async (audio, handlers = {}) => {
         context.resume().catch(() => { /* ignore */ });
       }
       setLookaheadSource(audio.src);
-      syncLookahead(audio.currentTime, true, 1, true);
+      syncLookahead(audio.currentTime, true, audio.playbackRate || 1, true);
     };
-    const onPause = () => syncLookahead(audio.currentTime, false, 1);
-    const onSeek = () => syncLookahead(audio.currentTime, currentPlaying(), 1, true);
-    const onRate = () => syncLookahead(audio.currentTime, currentPlaying(), audio.playbackRate, true);
+    const onPause = () => syncLookahead(audio.currentTime, false, audio.playbackRate || 1);
+    const onSeek = () => syncLookahead(audio.currentTime, currentPlaying(), audio.playbackRate || 1, true);
+    const onRate = () => syncLookahead(audio.currentTime, currentPlaying(), audio.playbackRate || 1, true);
     audioListeners = [
       ['play', onPlay], ['pause', onPause],
       ['seeking', onSeek], ['seeked', onSeek],

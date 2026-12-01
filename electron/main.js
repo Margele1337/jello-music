@@ -32,6 +32,7 @@ import {
 import { installSigmaSizeGuard } from './services/sigmaSizeGuard.js';
 // 顶层 import 即触发 jello-media 协议的 privileged 注册（必须先于 app ready）
 import { initMediaProxy, stopMediaProxy } from './services/mediaProxy.js';
+import { stopForegroundFullscreenWatcher } from './services/fullscreenWatcher.js';
 
 // Keep the clean-room app's settings/session isolated from the legacy GPL app.
 app.setName('Jello Music Clean');
@@ -478,6 +479,7 @@ app.on('before-quit', (event) => {
   customTrayMenu.cleanup();
   destroyDesktopLyrics();
   destroySpectrumHud();
+  stopForegroundFullscreenWatcher();
   // stopSidecar 最坏路径约 5s（shutdown POST 2s + 子进程退出 3s），
   // 不能只 fire-and-forget：否则被复用的实例会在退出闸门之后仍活着
   const cleanup = Promise.allSettled([

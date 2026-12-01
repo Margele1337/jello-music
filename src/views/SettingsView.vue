@@ -442,7 +442,11 @@ const canClaimVip = computed(() => (
 
 // 打开设置页/登录态变化时向服务端核对当天是否已领（覆盖手机端领取的场景）
 const refreshVipClaimStatus = async () => {
-  if (!auth.isAuthenticated || settings.dataSource !== 'concept') return;
+  if (!auth.isAuthenticated) {
+    claimedDay.value = readClaimedDay();
+    return;
+  }
+  if (settings.dataSource !== 'concept') return;
   try {
     const status = await getVipClaimStatus();
     if (status.claimed) {

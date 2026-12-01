@@ -4,6 +4,17 @@ import {
   readGuestChoice,
   writeGuestChoice
 } from '../services/api/auth.js';
+import { resetLikedHashCache } from '../services/api/collect.js';
+import { clearClaimedDay } from '../services/api/vip.js';
+
+const accountIdentity = (profile) => (
+  profile ? String(profile.userid || profile.token || '') : ''
+);
+
+const clearUserCaches = () => {
+  resetLikedHashCache();
+  clearClaimedDay();
+};
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -33,6 +44,11 @@ export const useAuthStore = defineStore('auth', {
       }
     },
     setProfile(profile) {
+      const prevId = accountIdentity(this.profile);
+      const nextId = accountIdentity(profile);
+      if ((prevId && prevId !== nextId) || (!profile && this.profile)) {
+        clearUserCaches();
+      }
       this.profile = profile || null;
       this.expired = false;
       // 登录成功即清除游客记忆：下次启动应走正常登录态
@@ -54,14 +70,20 @@ export const useAuthStore = defineStore('auth', {
       this.expired = false;
     },
     async clear() {
-      if (window.jello?.auth?.clear) {
+      if (typeof window !== 'undefined' && window.jello?.auth?.clear) {
         await window.jello.auth.clear();
       }
+      clearUserCaches();
       this.profile = null;
       this.expired = false;
     },
     subscribe() {
       return window.jello?.auth?.onChange?.((profile) => {
+        const prevId = accountIdentity(this.profile);
+        const nextId = accountIdentity(profile);
+        if ((prevId && prevId !== nextId) || (!profile && this.profile)) {
+          clearUserCaches();
+        }
         this.profile = profile || null;
         if (profile) {
           this.expired = false;

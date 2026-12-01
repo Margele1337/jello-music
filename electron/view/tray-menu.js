@@ -88,7 +88,7 @@
             song.currentTime = nextTime;
             song.currentTimeText = formatTime(nextTime);
             song.progressPercent = duration > 0 ? Math.max(0, Math.min((nextTime / duration) * 100, 100)) : 0;
-            renderSong();
+            renderProgress(song);
 
             if (duration > 0 && nextTime >= duration) {
                 stopProgressTimer();
@@ -107,32 +107,46 @@
             document.getElementById('nextControl').innerHTML = iconSvg('forward');
         };
 
+        const renderProgress = (song) => {
+            if (!song) {
+                document.getElementById('progressFill').style.width = '0%';
+                document.getElementById('currentTime').textContent = '00:00';
+                document.getElementById('durationTime').textContent = '00:00';
+                return;
+            }
+            document.getElementById('progressFill').style.width = `${song.progressPercent || 0}%`;
+            document.getElementById('currentTime').textContent = song.currentTimeText || '00:00';
+            document.getElementById('durationTime').textContent = song.durationText || '00:00';
+        };
+
         const renderSong = () => {
             const song = currentState?.song;
             const labels = currentState?.labels || {};
             const coverEl = document.getElementById('cover');
 
             if (!song) {
-                coverEl.innerHTML = iconSvg('music');
+                if (coverEl.dataset.cover !== '__empty__') {
+                    coverEl.dataset.cover = '__empty__';
+                    coverEl.innerHTML = iconSvg('music');
+                }
                 document.getElementById('songTitle').textContent = labels.noSong || 'Jello Music';
                 document.getElementById('songArtist').textContent = 'Jello Music';
-                document.getElementById('progressFill').style.width = '0%';
-                document.getElementById('currentTime').textContent = '00:00';
-                document.getElementById('durationTime').textContent = '00:00';
+                renderProgress(null);
                 return;
             }
 
-            if (song.cover) {
-                coverEl.innerHTML = `<img src="${escapeHtml(song.cover)}" alt="">`;
-            } else {
-                coverEl.innerHTML = iconSvg('music');
+            const nextCover = song.cover || '';
+            const nextKey = nextCover ? `img:${nextCover}` : '__empty__';
+            if (coverEl.dataset.cover !== nextKey) {
+                coverEl.dataset.cover = nextKey;
+                coverEl.innerHTML = nextCover
+                    ? `<img src="${escapeHtml(nextCover)}" alt="">`
+                    : iconSvg('music');
             }
 
             document.getElementById('songTitle').textContent = song.title || 'Jello Music';
             document.getElementById('songArtist').textContent = song.artist || 'Jello';
-            document.getElementById('progressFill').style.width = `${song.progressPercent || 0}%`;
-            document.getElementById('currentTime').textContent = song.currentTimeText || '00:00';
-            document.getElementById('durationTime').textContent = song.durationText || '00:00';
+            renderProgress(song);
         };
 
         const renderActions = () => {

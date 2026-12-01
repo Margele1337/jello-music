@@ -84,7 +84,7 @@ const finishDrag = async () => {
   if (dragCtx) {
     const keysSnapshot = dragCtx.keys;
     const fromIdx = dragCtx.fromIdx;
-    const lastIdx = dragCtx.lastIdx;
+    const lastIdx = Number.isInteger(dragCtx.lastIdx) ? dragCtx.lastIdx : fromIdx;
     const nextKeys = [...keysSnapshot];
     nextKeys.splice(fromIdx, 1);
     // lastIdx（curSlot）就是移除被拖项后的最终数组槽位——向下交换不做 -1
@@ -194,13 +194,19 @@ const onItemPointerDown = (item, event) => {
     } else if (elIdx > 0) {
       pitch = el.offsetTop - siblings[elIdx - 1].offsetTop;
     }
+    const fromIdx = keys.indexOf(item.key);
+    if (fromIdx < 0) {
+      phase = 'done';
+      stop();
+      return;
+    }
     dragCtx = {
       key: item.key,
       keys,
-      fromIdx: keys.indexOf(item.key),
+      fromIdx,
       itemH: pitch,
       startY: event.clientY,
-      curIdx: keys.indexOf(item.key)
+      lastIdx: fromIdx
     };
     draggingKey.value = item.key;
   }, LONG_PRESS_MS);

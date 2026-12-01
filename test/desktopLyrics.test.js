@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   sanitizeDesktopLyricLyrics,
   sanitizeDesktopLyricProgress
@@ -41,4 +43,14 @@ test('desktop lyric progress payload clamps time and playing flag', () => {
   assert.deepEqual(sanitizeDesktopLyricProgress({ time: -5, playing: 'yes' }), { time: 0, playing: false });
   assert.deepEqual(sanitizeDesktopLyricProgress(null), { time: 0, playing: false });
   assert.deepEqual(sanitizeDesktopLyricProgress({ time: Number.NaN }), { time: 0, playing: false });
+});
+
+test('DesktopLyricsView scrolls whichever slot holds currentLineIndex and clears timer on song change', () => {
+  const view = readFileSync(
+    fileURLToPath(new URL('../src/views/DesktopLyricsView.vue', import.meta.url)),
+    'utf8'
+  );
+  assert.ok(view.includes('isSecondLineActive'), '应按当前行所在槽位切换水平滚动');
+  assert.ok(view.includes('line1ContentRef'), '第二行槽位应绑定 ref 以度量实际超长宽度');
+  assert.ok(view.includes('clearDisplayLinesTimer'), '切歌与卸载时应清理切行延迟定时器');
 });

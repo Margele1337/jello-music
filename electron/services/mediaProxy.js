@@ -72,6 +72,15 @@ const mediaResponse = async (request) => {
     responseHeaders.set('Access-Control-Allow-Origin', '*');
     responseHeaders.set('Cache-Control', 'no-store');
 
+    const isNullBodyStatus = upstream.status === 204 || upstream.status === 205 || upstream.status === 304;
+    if (isNullBodyStatus || !upstream.body) {
+      return new Response(null, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: responseHeaders
+      });
+    }
+
     const body = new ReadableStream({
       async start(c) {
         const reader = upstream.body.getReader();

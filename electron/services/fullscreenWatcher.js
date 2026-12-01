@@ -7,6 +7,7 @@ const POLL_INTERVAL_MS = 500;
 
 const listeners = new Set();
 let pollTimer = null;
+let stopEnsureWatch = null;
 let lastState = { fullscreen: false, monitor: null };
 let win32Api = null;
 let win32Loading = null;
@@ -169,23 +170,31 @@ const startPolling = () => {
   }, POLL_INTERVAL_MS);
 };
 
+const stopPolling = () => {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+};
+
 export const watchForegroundFullscreen = (callback) => {
   listeners.add(callback);
   startPolling();
   callback(lastState);
-  return () => listeners.delete(callback);
+  return () => {
+    listeners.delete(callback);
+    if (listeners.size === 0) stopPolling();
+  };
 };
 
 export const ensureForegroundFullscreenWatcher = () => {
-  watchForegroundFullscreen(() => {});
+  if (!stopEnsureWatch) stopEnsureWatch = watchForegroundFullscreen(() => {});
 };
 
 export const getForegroundFullscreenState = () => lastState;
 
 export const stopForegroundFullscreenWatcher = () => {
   listeners.clear();
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
+  stopEnsureWatch = null;
+  stopPolling();
 };

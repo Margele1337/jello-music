@@ -24,6 +24,7 @@ let persistTimer = null;
 let autoAdvanceTimer = null;
 // 降级重取期间屏蔽旧的 audio error 事件，避免降级循环自我触发
 let recovering = false;
+let cancelPendingSeek = null;
 // 播放状态持久化：播放中每 5 秒落盘一次 + 暂停/换歌/退出时立即落盘
 let playbackPersistTimer = null;
 let unloadHooksBound = false;
@@ -124,11 +125,47 @@ const clearAutoAdvance = () => {
   }
 };
 
+const clearPendingSeek = () => {
+  if (cancelPendingSeek) {
+    cancelPendingSeek();
+    cancelPendingSeek = null;
+  }
+};
+
+const haltPlayback = (store) => {
+  loadToken += 1;
+  clearAutoAdvance();
+  clearPendingSeek();
+  recovering = false;
+  stopPlaybackPersistLoop();
+  stopDecodeAnalysis();
+  if (audio) {
+    audio.pause();
+    audio.src = '';
+  }
+  store.playing = false;
+  store.loading = false;
+  store.error = '';
+  store.trial = false;
+  store.resolvedQuality = '';
+  store.qualityLabel = '';
+  store.qualityOptions = [];
+};
+
 // 音量合成器式二级音量（设置页「应用音量」）：与主界面音量相乘后输出。
 // settings.volume 仍是主界面的媒体音量，这里只做应用级整体缩放
 const masterVolumeScale = () => {
   const master = Number(useSettingsStore().masterVolume);
   return Number.isFinite(master) ? Math.min(1, Math.max(0, master)) : 1;
+};
+
+// Web Audio gain 优先（音频图激活时元素音量恒为 1，避免重复衰减或回退为 1）
+const syncOutputVolume = (store, volumePercent = store?.volume ?? 100) => {
+  const effective = (clampPercent(volumePercent) / 100) * masterVolumeScale();
+  if (!applyOutputVolume(effective, false)) {
+    ensureAudio(store).volume = effective;
+  }
+  return effective;
 };
 
 const ensureAudio = (store) => {
@@ -215,7 +252,7 @@ export const usePlayerStore = defineStore('player', {
       const settings = useSettingsStore();
       const volume = Number(settings.volume);
       this.volume = clampPercent((Number.isFinite(volume) ? volume : 1) * 100);
-      ensureAudio(this).volume = (this.volume / 100) * masterVolumeScale();
+      syncOutputVolume(this, this.volume);
       bindUnloadPersistHooks();
       void this.restorePersistedState();
     },
@@ -264,7 +301,7 @@ export const usePlayerStore = defineStore('player', {
       const next = clampPercent(value * 100);
       if (next === this.volume) return;
       this.volume = next;
-      ensureAudio(this).volume = (next / 100) * masterVolumeScale();
+      syncOutputVolume(this, next);
     },
 
     async loadCurrent({ keepTime = false, resume = true, qualityOverride = '' } = {}) {
@@ -276,8 +313,9 @@ export const usePlayerStore = defineStore('player', {
       // 启动恢复的定位在这里消费：仅 hash 与保存曲目一致时生效
       const resumeAt = keepTime ? element.currentTime : consumeRestoreSeek(song);
 
-      // 新的加载取代排队中的自动跳歌
+      // 新的加载取代排队中的自动跳歌与未触发的定位监听
       clearAutoAdvance();
+      clearPendingSeek();
       element.pause();
       this.playing = false;
       this.loading = true;
@@ -324,7 +362,7 @@ export const usePlayerStore = defineStore('player', {
         } else {
           element.src = result.url;
         }
-        element.volume = (this.volume / 100) * masterVolumeScale();
+        syncOutputVolume(this, this.volume);
         element.playbackRate = Number(settings.playbackRate) || 1;
         this.loudness = result.loudness || null;
         setLoudnessEnabled(!!settings.loudnessNormalization);
@@ -367,13 +405,22 @@ export const usePlayerStore = defineStore('player', {
             });
         }
         if (resumeAt > 0) {
-          element.addEventListener('loadedmetadata', () => {
+          const seekToken = token;
+          const onLoadedMetadata = () => {
+            if (cancelPendingSeek === cancel) cancelPendingSeek = null;
+            element.removeEventListener?.('loadedmetadata', onLoadedMetadata);
+            if (seekToken !== loadToken) return;
             try {
               element.currentTime = resumeAt;
             } catch {
               /* ignore seek failures */
             }
-          }, { once: true });
+          };
+          const cancel = () => {
+            element.removeEventListener?.('loadedmetadata', onLoadedMetadata);
+          };
+          cancelPendingSeek = cancel;
+          element.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
         }
         if (resume) await element.play();
 
@@ -431,8 +478,10 @@ export const usePlayerStore = defineStore('player', {
           this.handleLoadFailure(error);
         }
       } finally {
-        recovering = false;
-        if (token === loadToken) this.loading = false;
+        if (token === loadToken) {
+          recovering = false;
+          this.loading = false;
+        }
       }
     },
 
@@ -540,19 +589,36 @@ export const usePlayerStore = defineStore('player', {
 
     removeFromQueue(index) {
       if (index < 0 || index >= this.queue.length) return;
+      const removedCurrent = index === this.index;
+      const wasActive = this.playing || this.loading;
       this.queue.splice(index, 1);
+      if (!this.queue.length) {
+        this.index = -1;
+        this.resetShuffleTracking();
+        haltPlayback(this);
+        persistPlaybackState(this);
+        return;
+      }
       if (index < this.index) this.index -= 1;
       else if (this.index >= this.queue.length) {
         this.index = this.queue.length - 1;
       }
       this.pruneShuffleHistory(index);
+      if (removedCurrent) {
+        if (wasActive) {
+          void this.loadCurrent();
+        } else {
+          haltPlayback(this);
+        }
+      }
       persistPlaybackState(this);
     },
 
     clearQueue() {
-      clearAutoAdvance();
+      haltPlayback(this);
       this.queue = [];
       this.index = -1;
+      this.failStreak = 0;
       this.resetShuffleTracking();
       persistPlaybackState(this);
     },
@@ -601,17 +667,21 @@ export const usePlayerStore = defineStore('player', {
       return candidates[Math.floor(Math.random() * candidates.length)];
     },
 
-    // 队列删歌后修正历史栈：剔除被删索引、其后索引整体前移，游标跟随当前曲目
+    // 队列删歌后修正历史栈：剔除被删索引、其后索引整体前移，游标跟随当前位置
     pruneShuffleHistory(removedIndex) {
       const remap = (entry) => (entry === removedIndex ? null : (entry > removedIndex ? entry - 1 : entry));
-      const cursorEntry = this.shuffleHistory[this.shuffleCursor];
-      this.shuffleHistory = this.shuffleHistory.map(remap).filter((entry) => entry !== null);
+      const nextHistory = [];
+      let nextCursor = -1;
+      for (let i = 0; i < this.shuffleHistory.length; i += 1) {
+        const mapped = remap(this.shuffleHistory[i]);
+        if (mapped === null) continue;
+        if (i === this.shuffleCursor) nextCursor = nextHistory.length;
+        nextHistory.push(mapped);
+      }
+      this.shuffleHistory = nextHistory;
       this.shuffleCycle = this.shuffleCycle.map(remap).filter((entry) => entry !== null);
-      const relocated = cursorEntry === undefined || cursorEntry === removedIndex
-        ? -1
-        : this.shuffleHistory.indexOf(remap(cursorEntry));
-      this.shuffleCursor = relocated >= 0
-        ? relocated
+      this.shuffleCursor = nextCursor >= 0
+        ? nextCursor
         : Math.min(this.shuffleCursor, this.shuffleHistory.length - 1);
     },
 
@@ -734,10 +804,7 @@ export const usePlayerStore = defineStore('player', {
       const next = clampPercent(value);
       this.volume = next;
       // Web Audio gain 优先（频谱启用时音频走音频图）；否则直接设元素音量
-      const effective = (next / 100) * masterVolumeScale();
-      if (!applyOutputVolume(effective, false)) {
-        ensureAudio(this).volume = effective;
-      }
+      syncOutputVolume(this, next);
 
       if (persistTimer) clearTimeout(persistTimer);
       persistTimer = setTimeout(() => {
@@ -750,10 +817,7 @@ export const usePlayerStore = defineStore('player', {
     // 设置页「应用音量」（音量合成器式二级音量）变化时重放当前音量：
     // 与 setVolumePercent 同路径（Web Audio gain 优先，元素兜底）
     applyMasterVolume() {
-      const effective = (this.volume / 100) * masterVolumeScale();
-      if (!applyOutputVolume(effective, false)) {
-        ensureAudio(this).volume = effective;
-      }
+      syncOutputVolume(this, this.volume);
     }
   }
 });

@@ -334,3 +334,16 @@ test('解锁态指示不铺压暗底色', () => {
   assert.ok(!view.includes("document.body.style.setProperty('background'"), 'body 压暗底应删除');
   assert.ok(view.includes('.hud-edit-band'), '应改用指示框 + 徽标');
 });
+
+test('disableDwmTransitions 使用 uintptr_t 传入整数 HWND，而非 void* + 原始 Buffer', () => {
+  const source = readFileSync(fileURLToPath(new URL('../electron/windows/spectrumHud.js', import.meta.url)), 'utf8');
+  assert.ok(source.includes('DwmSetWindowAttribute(uintptr_t,'), 'DwmSetWindowAttribute 首参应为 uintptr_t');
+  assert.ok(source.includes('readBigUInt64LE(0)'), '应从 getNativeWindowHandle Buffer 读取整数 HWND');
+  assert.ok(!source.includes('DwmSetWindowAttribute(void*'), '不应再将 Buffer 当 void* 传入');
+});
+
+test('App.vue 监听并同步 spectrumAvDelayMs 到频谱管线', () => {
+  const appSource = readFileSync(fileURLToPath(new URL('../src/App.vue', import.meta.url)), 'utf8');
+  assert.ok(appSource.includes('settings.spectrumAvDelayMs'), 'App.vue 应监听 settings.spectrumAvDelayMs');
+  assert.ok(appSource.includes('spectrumAvDelayMs: delayMs'), '应调用 updateSpectrumSettings 同步音画差补偿');
+});

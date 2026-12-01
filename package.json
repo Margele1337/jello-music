@@ -18,7 +18,8 @@
     "preview": "vite preview",
     "test": "node --test",
     "predist": "node tools/clean-electron-default-app.cjs",
-    "dist": "npm run build && electron-builder --win --x64 --publish never"
+    "dist": "npm run build && electron-builder --win --x64 --publish never",
+    "postdist": "node tools/clean-electron-default-app.cjs --restore"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",

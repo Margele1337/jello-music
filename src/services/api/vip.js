@@ -30,6 +30,10 @@ export const writeClaimedDay = (day, storage) => {
   claimStorage(storage)?.setItem(VIP_CLAIM_DAY_KEY, day);
 };
 
+export const clearClaimedDay = (storage) => {
+  claimStorage(storage)?.removeItem?.(VIP_CLAIM_DAY_KEY);
+};
+
 // 服务端对重复领取的报错文案没有稳定错误码；实测重复领取是静默失败
 // （status:0、error_msg 空），文案识别只是兜底
 const ALREADY_CLAIMED_RE = /已领取|领取过|重复领取|已领过/;

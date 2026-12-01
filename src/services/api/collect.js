@@ -37,11 +37,20 @@ export const collectSongToLiked = async (song) => {
 let likedHashSet = null;
 let likedHashSetAt = 0;
 let likedHashSetLoading = null;
+let likedCacheEpoch = 0;
 const LIKED_HASH_TTL_MS = 60000;
+
+export const resetLikedHashCache = () => {
+  likedCacheEpoch += 1;
+  likedHashSet = null;
+  likedHashSetAt = 0;
+  likedHashSetLoading = null;
+};
 
 export const ensureLikedHashSet = async ({ force = false } = {}) => {
   if (likedHashSet && !force && Date.now() - likedHashSetAt < LIKED_HASH_TTL_MS) return likedHashSet;
   if (likedHashSetLoading) return likedHashSetLoading;
+  const epoch = likedCacheEpoch;
   likedHashSetLoading = (async () => {
     try {
       const liked = await findLikedPlaylist();
@@ -54,12 +63,13 @@ export const ensureLikedHashSet = async ({ force = false } = {}) => {
           if (tracks.length < 300) break;
         }
       }
+      if (epoch !== likedCacheEpoch) return null;
       likedHashSet = hashes;
       likedHashSetAt = Date.now();
     } catch {
       // 失败不落缓存：下次切歌重试（心形保持灰）
     } finally {
-      likedHashSetLoading = null;
+      if (epoch === likedCacheEpoch) likedHashSetLoading = null;
     }
     return likedHashSet;
   })();

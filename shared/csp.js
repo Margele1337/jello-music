@@ -14,6 +14,7 @@ export const buildCsp = ({ dev = false } = {}) => {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     "img-src 'self' data: https:",
     `media-src blob: ${MEDIA_SCHEME}:`,
     `connect-src ${connectSrc.join(' ')}`

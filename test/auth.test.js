@@ -6,6 +6,14 @@ import {
   isChineseMobile,
   isLoginSuccess
 } from '../src/services/api/auth.js';
+import {
+  isSongLiked,
+  markSongLiked
+} from '../src/services/api/collect.js';
+import {
+  readClaimedDay,
+  writeClaimedDay
+} from '../src/services/api/vip.js';
 import { useAuthStore } from '../src/stores/auth.js';
 
 test('validates Chinese mobile numbers', () => {
@@ -50,4 +58,39 @@ test('auth store tracks login expiry for the SigmaView redirect', () => {
   auth.markExpired();
   auth.clearExpired();
   assert.equal(auth.expired, false);
+});
+
+test('auth clear and account switching purge liked-song and vip caches', async () => {
+  const prevStorage = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key)
+  };
+
+  try {
+    setActivePinia(createPinia());
+    const auth = useAuthStore();
+    auth.setProfile({ userid: 101 });
+
+    markSongLiked({ hash: 'liked_hash_1' });
+    writeClaimedDay('2026-12-01');
+    assert.equal(isSongLiked({ hash: 'liked_hash_1' }), true);
+    assert.equal(readClaimedDay(), '2026-12-01');
+
+    // 切换账号：上一账号的红心和 VIP 标记应立即清零
+    auth.setProfile({ userid: 202 });
+    assert.equal(isSongLiked({ hash: 'liked_hash_1' }), false);
+    assert.equal(readClaimedDay(), '');
+
+    // 退出登录：同样清零
+    markSongLiked({ hash: 'liked_hash_2' });
+    writeClaimedDay('2026-12-01');
+    await auth.clear();
+    assert.equal(isSongLiked({ hash: 'liked_hash_2' }), false);
+    assert.equal(readClaimedDay(), '');
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
 });

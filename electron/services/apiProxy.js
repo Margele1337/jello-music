@@ -20,8 +20,10 @@ export const resetDeviceRegistration = () => {
 };
 
 const ensureDeviceCookie = async (baseUrl) => {
+  while (deviceReadyPromise) {
+    await deviceReadyPromise;
+  }
   if (deviceReadyBaseUrl === baseUrl) return;
-  if (deviceReadyPromise) return deviceReadyPromise;
 
   deviceReadyPromise = (async () => {
     try {
@@ -31,11 +33,16 @@ const ensureDeviceCookie = async (baseUrl) => {
       if (token) headers['x-jello-token'] = token;
       const response = await net.fetch(new URL('/register/dev', baseUrl), {
         method: 'POST',
-        headers
+        headers,
+        signal: AbortSignal.timeout(API_TIMEOUT_MS)
       });
       const setCookies = response.headers.getSetCookie?.() || [];
       if (setCookies.length) storeSetCookies(setCookies);
       await response.arrayBuffer();
+      if (!response.ok) {
+        console.warn(`[api] device registration returned status ${response.status}`);
+        return;
+      }
       deviceReadyBaseUrl = baseUrl;
     } catch (error) {
       console.error('[api] device registration failed:', error.message);

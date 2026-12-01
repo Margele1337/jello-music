@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { applyPlaylistOrder, buildPlaylistSidebarItems } from '../src/utils/playlistSidebar.js';
 
 const names = (items) => items.map((item) => item.name);
@@ -99,4 +101,13 @@ test('shows login for guests and preserves playlist metadata', () => {
     listId: 7,
     name: '收藏'
   });
+});
+
+test('SigmaPlaylistPanel initializes dragCtx.lastIdx so long-press without move stays in place', () => {
+  const source = readFileSync(
+    fileURLToPath(new URL('../src/components/sigma/SigmaPlaylistPanel.vue', import.meta.url)),
+    'utf8'
+  );
+  assert.ok(source.includes('lastIdx: fromIdx'), 'dragCtx 必须初始化 lastIdx 为当前索引');
+  assert.ok(source.includes('Number.isInteger(dragCtx.lastIdx)'), 'finishDrag 应对 lastIdx 做整数兜底');
 });

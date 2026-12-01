@@ -173,7 +173,7 @@ watch(() => settings.desktopLyrics, (enabled) => {
     desktopLyricToken += 1;
     stopDesktopLyrics();
   }
-});
+}, { immediate: true });
 let unsubscribeSettings = null;
 let unsubscribeAuth = null;
 let unsubscribePlayer = null;
@@ -247,6 +247,9 @@ watch(() => settings.spectrum, syncSpectrum, { immediate: true });
 // 频谱预设只影响之后的自解码准备（下一首生效），即时同步到分析管线即可
 watch(() => settings.spectrumPreset, (preset) => {
   updateSpectrumSettings({ spectrumPreset: preset });
+}, { immediate: true });
+watch(() => settings.spectrumAvDelayMs, (delayMs) => {
+  updateSpectrumSettings({ spectrumAvDelayMs: delayMs });
 }, { immediate: true });
 watch(() => player.currentSong?.hash, () => {
   if (settings.spectrum) refreshSpectrum();
@@ -403,10 +406,6 @@ onMounted(async () => {
   unsubscribeSpectrumRequest = window.jello?.spectrum?.onRequestCurrent?.(() => {
     if (settings.spectrum) refreshSpectrum();
   }) || null;
-  if (settings.desktopLyrics) {
-    void loadDesktopLyrics();
-    startDesktopLyrics();
-  }
   if (Number.isFinite(Number(settings.playbackRate)) && Number(settings.playbackRate) !== 1) {
     player.setPlaybackRate(Number(settings.playbackRate));
   }

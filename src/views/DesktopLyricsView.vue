@@ -6,7 +6,8 @@ let currentSongHash = '';
 const isPlaying = ref(false);
 const isLocked = ref(false);
 const lyricsContainerRef = ref(null);
-const activeLyricsContentRef = ref(null);
+const line0ContentRef = ref(null);
+const line1ContentRef = ref(null);
 
 const currentTime = ref(0);
 const currentLineIndex = ref(0);
@@ -21,6 +22,7 @@ let resizeState = null;
 let hoverPollingTimer = null;
 let hoverPollingPending = false;
 let playbackTimer = null;
+let displayLinesTimer = null;
 
 const displayedLines = ref([0, 1]);
 const defaultColor = ref(localStorage.getItem('lyrics-default-color') || '#D4D4D4');
@@ -259,13 +261,23 @@ const updateCurrentLineIndex = () => {
   }
 };
 
+const clearDisplayLinesTimer = () => {
+  if (displayLinesTimer) {
+    clearTimeout(displayLinesTimer);
+    displayLinesTimer = null;
+  }
+};
+
 const updateDisplayedLines = () => {
+  clearDisplayLinesTimer();
   const currentIdx = currentLineIndex.value;
   if (lyrics.value[currentIdx]?.translated) {
     displayedLines.value = [currentIdx];
+    currentLineScrollX.value = 0;
     return;
   }
-  setTimeout(() => {
+  displayLinesTimer = setTimeout(() => {
+    displayLinesTimer = null;
     if (currentIdx % 2) displayedLines.value = [currentIdx + 1, currentIdx];
     else displayedLines.value = [currentIdx, currentIdx + 1];
     currentLineScrollX.value = 0;
@@ -432,6 +444,7 @@ let unsubscribeFont = null;
 const handleState = (data) => {
   const hash = data?.hash || '';
   if (hash !== currentSongHash) {
+    clearDisplayLinesTimer();
     currentSongHash = hash;
     lyrics.value = normalizeLyricLines(data?.lines);
     currentLineIndex.value = 0;
@@ -503,10 +516,15 @@ const getLineHighlightStyle = (lineIndex) => ({
 
 const getHighlightProgress = (lineIndex) => computeHighlightMetrics(lineIndex).progress;
 
+const isSecondLineActive = computed(() => (
+  displayedLines.value.length > 1 && displayedLines.value[1] === currentLineIndex.value
+));
+
 const updateActiveLineScroll = () => {
-  const activeIndex = displayedLines.value[0];
+  const activeSlot = isSecondLineActive.value ? 1 : 0;
+  const activeIndex = displayedLines.value[activeSlot];
   const containerEl = lyricsContainerRef.value;
-  const contentEl = activeLyricsContentRef.value;
+  const contentEl = activeSlot === 1 ? line1ContentRef.value : line0ContentRef.value;
 
   if (activeIndex === undefined || !containerEl || !contentEl) return;
 
@@ -642,6 +660,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearDisplayLinesTimer();
   stopHoverPolling();
   if (playbackTimer) {
     clearInterval(playbackTimer);
@@ -719,7 +738,7 @@ onBeforeUnmount(() => {
         :style="{ fontSize: `${fontSize}px` }">
         <template v-if="lyrics.length">
           <div class="lyrics-line">
-            <div class="lyrics-content" ref="activeLyricsContentRef" :style="currentLineStyle"
+            <div class="lyrics-content" ref="line0ContentRef" :style="isSecondLineActive ? undefined : currentLineStyle"
               :class="{ 'hovering': isHovering && !isLocked }">
               <span class="lyrics-text">
                 <span class="lyrics-layer lyrics-layer-default" :style="defaultLineStyle">
@@ -741,7 +760,8 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="lyrics-line" v-else-if="lyrics[displayedLines[1]]">
-            <div class="lyrics-content" :class="{ 'hovering': isHovering && !isLocked }">
+            <div class="lyrics-content" ref="line1ContentRef" :style="isSecondLineActive ? currentLineStyle : undefined"
+              :class="{ 'hovering': isHovering && !isLocked }">
               <span class="lyrics-text">
                 <span class="lyrics-layer lyrics-layer-default" :style="defaultLineStyle">
                   {{ lyrics[displayedLines[1]]?.text || '' }}
