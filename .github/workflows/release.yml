@@ -32,7 +32,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm --prefix api install --omit=dev
+      # Node 22 自带的 npm@10 在带 --omit=dev 解析 api 子模块时仍会走 devDependencies
+      # （tsdown -> vitest 等）并触发 Arborist 空指针崩溃（edgesOut）；改用 npm@11
+      # 仅安装生产依赖。
+      - run: npx -y -p npm@11 -- npm --prefix api install --omit=dev
       - run: npm test
       - run: npm run build
       - name: Cache electron-builder resources
