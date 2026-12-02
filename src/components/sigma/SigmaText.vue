@@ -52,6 +52,7 @@ const effectiveWidth = () => props.boxWidth || measuredWidth.value || 0;
 
 let rafId = null;
 let resizeObserver = null;
+let disposed = false;
 
 const stopMarquee = () => {
   if (rafId !== null) {
@@ -177,6 +178,13 @@ onMounted(async () => {
     resizeObserver.observe(canvasRef.value);
   }
   await loadAtlas();
+  // @font-face（如 SigmaLight）异步加载完成后，重新按实际字体度量重绘一次中文/省略号
+  if (typeof document !== 'undefined' && document.fonts) {
+    document.fonts.ready?.then?.(() => {
+      if (!disposed) render();
+    });
+    document.fonts.addEventListener?.('loadingdone', render);
+  }
 });
 
 watch(
@@ -188,9 +196,13 @@ watch(() => [props.size, props.family], (next, prev) => {
 });
 watch(atlas, render);
 onBeforeUnmount(() => {
+  disposed = true;
   stopMarquee();
   resizeObserver?.disconnect();
   resizeObserver = null;
+  if (typeof document !== 'undefined' && document.fonts) {
+    document.fonts.removeEventListener?.('loadingdone', render);
+  }
 });
 </script>
 

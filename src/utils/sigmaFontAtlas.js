@@ -124,6 +124,16 @@ export const loadSigmaAtlas = (size, family = 'light') => {
 // 图集中没有的字形（如中文）改用浏览器字体渲染，与改造前的观感一致
 const FALLBACK_STACK = "'SigmaLight', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
 
+const measureFallbackMetrics = (ctx, ch, size) => {
+  ctx.save();
+  ctx.font = size + 'px ' + FALLBACK_STACK;
+  const metrics = ctx.measureText(ch);
+  ctx.restore();
+  const advance = Math.ceil(metrics.width || 0);
+  const ink = Math.ceil(Math.max(metrics.width || 0, metrics.actualBoundingBoxRight || 0));
+  return { advance, ink };
+};
+
 // 与 Slick TrueTypeFont.getWidth 一致：逐字符 advance 累加（无字距调整）
 // ctx 可选：提供时缺失字形用浏览器度量（中文），否则按半字号估算
 export const measureSigmaText = (atlas, text, ctx = null) => {
@@ -155,28 +165,39 @@ export const measureSigmaText = (atlas, text, ctx = null) => {
 export const truncateSigmaText = (atlas, text, maxWidth, ctx = null) => {
   const full = String(text ?? '');
   if (!atlas || !full) return full;
-  if (measureSigmaText(atlas, full, ctx) <= maxWidth) return full;
-  let dotsWidth = Math.max(1, Math.round(atlas.size / 2));
-  if (ctx) {
-    ctx.save();
-    ctx.font = atlas.size + 'px ' + FALLBACK_STACK;
-    dotsWidth = Math.ceil(ctx.measureText('…').width);
-    ctx.restore();
+
+  // 末字形若为浏览器回退字体，需同时检查实际绘制右边界（actualBoundingBoxRight），避免最后 1~2px 被画布裁切
+  const chars = Array.from(full);
+  const fullAdvance = measureSigmaText(atlas, full, ctx);
+  let lastExtraInk = 0;
+  if (ctx && chars.length) {
+    const last = chars[chars.length - 1];
+    if (!atlas.glyphs[last.codePointAt(0)]) {
+      const { advance, ink } = measureFallbackMetrics(ctx, last, atlas.size);
+      lastExtraInk = Math.max(0, ink - advance);
+    }
   }
+  if (fullAdvance + lastExtraInk <= maxWidth) return full;
+
+  const fallbackEstimate = Math.max(1, Math.round(atlas.size / 2));
+  const dotsGlyph = atlas.glyphs['…'.codePointAt(0)];
+  const dotsWidth = dotsGlyph
+    ? dotsGlyph.adv
+    : ctx
+      ? measureFallbackMetrics(ctx, '…', atlas.size).ink
+      : fallbackEstimate;
+
   let result = '';
   let width = 0;
-  for (const ch of full) {
+  for (const ch of chars) {
     const glyph = atlas.glyphs[ch.codePointAt(0)];
     let adv;
     if (glyph) {
       adv = glyph.adv;
     } else if (ctx) {
-      ctx.save();
-      ctx.font = atlas.size + 'px ' + FALLBACK_STACK;
-      adv = Math.ceil(ctx.measureText(ch).width);
-      ctx.restore();
+      adv = measureFallbackMetrics(ctx, ch, atlas.size).advance;
     } else {
-      adv = Math.round(atlas.size / 2);
+      adv = fallbackEstimate;
     }
     if (width + adv > maxWidth - dotsWidth) break;
     width += adv;

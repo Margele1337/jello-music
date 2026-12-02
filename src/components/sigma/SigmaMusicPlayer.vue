@@ -14,8 +14,8 @@
     <div class="smp-artwork" :style="artworkStyle"></div>
 
     <!-- 歌名 / 歌手（无歌手时为单行 Jello Music，位于 y=562）：Java2D 图集渲染 + 原版跑马灯 -->
-    <SigmaText class="smp-title" :class="{ single: !titleLine2 }" :text="titleLine1" :size="14" :box-width="190" :box-height="16" align="center" scroll :phase="0" />
-    <SigmaText class="smp-subtitle" v-if="titleLine2" :text="titleLine2" :size="14" :box-width="190" :box-height="16" align="center" scroll :phase="0" />
+    <SigmaText class="smp-title" :class="{ single: !titleLine2 }" :text="titleLine1" :size="14" :box-width="190" :box-height="21" align="center" scroll :phase="0" />
+    <SigmaText class="smp-subtitle" v-if="titleLine2" :text="titleLine2" :size="14" :box-width="190" :box-height="21" align="center" scroll :phase="0" />
 
     <!-- 试听片段标识（图集绘制，中文走 sans 字族）：未登录时点击可去登录 -->
     <SigmaText
@@ -25,7 +25,7 @@
       :size="12"
       family="sans"
       :box-width="64"
-      :box-height="16"
+      :box-height="18"
       align="center"
       :color="trialBadge.color"
       :alpha="0.95"
@@ -39,8 +39,8 @@
     ></button>
 
     <!-- 时长 -->
-    <SigmaText class="smp-time-left" :text="elapsedText" :size="14" :box-height="16" />
-    <SigmaText class="smp-time-right" :text="durationText" :size="14" :box-width="50" :box-height="16" align="right" />
+    <SigmaText class="smp-time-left" :text="elapsedText" :size="14" :box-height="21" />
+    <SigmaText class="smp-time-right" :text="durationText" :size="14" :box-width="50" :box-height="21" align="right" />
 
     <!-- Logo：设置页时柔和淡出，由设置左栏替换字标 -->
     <span class="smp-logo" :class="{ 'smp-layer-hidden': settingsMode }">Jello</span>
@@ -765,29 +765,29 @@ onBeforeUnmount(() => {
 
 .smp-title {
   left: 30px;
-  top: 550px;
+  top: 547px;
   width: 190px;
   text-align: center;
 }
 
 .smp-title.single {
-  top: 562px;
+  top: 559px;
 }
 
 .smp-subtitle {
   left: 30px;
-  top: 570px;
+  top: 567px;
   width: 190px;
   text-align: center;
 }
 
-/* 试听标识：位于封面右侧、歌行之上的空隙（x186..250 / y524..540），不与封面/歌行/左栏歌单重叠 */
+/* 试听标识：位于封面右侧、歌行之上的空隙（x186..250 / y523..541），不与封面/歌行/左栏歌单重叠 */
 .smp-trial {
   position: absolute;
   left: 186px;
-  top: 524px;
+  top: 523px;
   width: 64px;
-  height: 16px;
+  height: 18px;
   font-family: 'SigmaLight', sans-serif;
   pointer-events: none;
 }
@@ -795,9 +795,9 @@ onBeforeUnmount(() => {
 .smp-trial-hit {
   position: absolute;
   left: 186px;
-  top: 524px;
+  top: 523px;
   width: 64px;
-  height: 16px;
+  height: 18px;
   padding: 0;
   border: none;
   border-radius: 4px;
@@ -812,12 +812,12 @@ onBeforeUnmount(() => {
 
 .smp-time-left {
   left: 264px;
-  top: 568px;
+  top: 565px;
 }
 
 .smp-time-right {
   left: 736px;
-  top: 568px;
+  top: 565px;
   width: 50px;
   text-align: right;
 }

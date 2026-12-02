@@ -8,10 +8,10 @@
     <img class="sigma-thumbnail-cover" :src="cover" loading="lazy" alt="" />
     <img class="sigma-thumbnail-cover-blur" :src="cover" loading="lazy" alt="" />
     <img class="sigma-thumbnail-play" :src="playIcon" alt="" />
-    <SigmaText v-if="type === 'playlist'" class="sigma-thumbnail-title single" :text="title" :size="12" family="sans" :box-width="183" :box-height="13" truncate align="center" />
+    <SigmaText v-if="type === 'playlist'" class="sigma-thumbnail-title single" :text="title" :size="12" family="sans" :box-width="163" :box-height="18" truncate align="center" />
     <template v-else>
-      <SigmaText class="sigma-thumbnail-title" :text="title" :size="12" family="sans" :box-width="183" :box-height="13" truncate align="center" />
-      <SigmaText class="sigma-thumbnail-artist" :text="artist" :size="12" family="sans" :box-width="183" :box-height="13" truncate align="center" />
+      <SigmaText class="sigma-thumbnail-title" :text="title" :size="12" family="sans" :box-width="163" :box-height="18" truncate align="center" />
+      <SigmaText class="sigma-thumbnail-artist" :text="artist" :size="12" family="sans" :box-width="163" :box-height="18" truncate align="center" />
     </template>
   </button>
 </template>
@@ -95,12 +95,12 @@ defineEmits(['click']);
 .sigma-thumbnail-title,
 .sigma-thumbnail-artist {
   position: absolute;
-  left: 0;
-  right: 0;
-  /* 与 sigmarebase 一致：Jello 原版字体 */
+  left: 10px;
+  right: 10px;
+  /* 与 sigmarebase 一致：Jello 原版字体；盒宽 163 保留左右 10px 边距，盒高 18 匹配 sans-12 行高避免上下裁字 */
   font-family: 'SigmaLight', sans-serif;
   font-size: 12px;
-  line-height: 13px;
+  line-height: 18px;
   color: #fefefe;
   text-align: center;
   white-space: nowrap;
@@ -109,11 +109,11 @@ defineEmits(['click']);
 }
 
 .sigma-thumbnail-title {
-  top: 181px;
+  top: 176px;
 }
 
 .sigma-thumbnail-title.single {
-  top: 187px;
+  top: 185px;
 }
 
 .sigma-thumbnail-artist {
