@@ -61,33 +61,35 @@ defineExpose({ toggle });
 </script>
 
 <template>
-  <transition name="queue-fade">
-    <div v-if="visible" ref="listRef" class="queue-popup">
-      <div class="queue-header">
-        <h3>播放列表 ({{ queue.length }})</h3>
-        <button type="button" class="clear-btn" title="清空列表" @click="clearAll">清空</button>
+  <teleport to="body">
+    <transition name="queue-fade">
+      <div v-if="visible" ref="listRef" class="queue-popup">
+        <div class="queue-header">
+          <h3>播放列表 ({{ queue.length }})</h3>
+          <button type="button" class="clear-btn" title="清空列表" @click="clearAll">清空</button>
+        </div>
+        <p v-if="!queue.length" class="queue-empty">队列是空的，去搜索或歌单里添加歌曲吧</p>
+        <ul v-else class="queue-list">
+          <li v-for="(song, index) in queue" :key="`${song.hash}-${index}`" class="queue-item"
+            :class="{ 'is-playing': isCurrent(index) }">
+            <div class="queue-song-info">
+              <span class="queue-song-title">{{ song.name }}</span>
+              <span class="queue-song-artist">{{ song.author || '' }} · {{ formatDuration(song.timeLength) }}</span>
+            </div>
+            <div class="queue-actions">
+              <template v-if="isCurrent(index)">
+                <span class="queue-playing-icon"></span>
+              </template>
+              <template v-else>
+                <button type="button" class="play-btn" title="播放" @click="playItem(index)">▶</button>
+                <button type="button" class="remove-btn" title="移除" @click="removeItem(index)">×</button>
+              </template>
+            </div>
+          </li>
+        </ul>
       </div>
-      <p v-if="!queue.length" class="queue-empty">队列是空的，去搜索或歌单里添加歌曲吧</p>
-      <ul v-else class="queue-list">
-        <li v-for="(song, index) in queue" :key="`${song.hash}-${index}`" class="queue-item"
-          :class="{ 'is-playing': isCurrent(index) }">
-          <div class="queue-song-info">
-            <span class="queue-song-title">{{ song.name }}</span>
-            <span class="queue-song-artist">{{ song.author || '' }} · {{ formatDuration(song.timeLength) }}</span>
-          </div>
-          <div class="queue-actions">
-            <template v-if="isCurrent(index)">
-              <span class="queue-playing-icon"></span>
-            </template>
-            <template v-else>
-              <button type="button" class="play-btn" title="播放" @click="playItem(index)">▶</button>
-              <button type="button" class="remove-btn" title="移除" @click="removeItem(index)">×</button>
-            </template>
-          </div>
-        </li>
-      </ul>
-    </div>
-  </transition>
+    </transition>
+  </teleport>
 </template>
 
 <style scoped>
@@ -105,7 +107,7 @@ defineExpose({ toggle });
   background: rgba(24, 24, 24, 0.92);
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
-  z-index: 40;
+  z-index: 250;
   font-family: 'SigmaLight', 'Segoe UI', 'Microsoft YaHei', sans-serif;
 }
 

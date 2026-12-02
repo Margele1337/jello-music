@@ -1,9 +1,9 @@
 <template>
   <div class="sigma-music-player" :class="{ translucent, revealing: !shellDocked, docked: shellDocked }" @pointerdown="onPointerDown">
-    <!-- 右侧面板 #262626 80% -->
-    <div class="smp-right-panel"></div>
-    <!-- 左侧面板 black 95% -->
-    <div class="smp-left-panel"></div>
+    <!-- 右侧面板 #262626 80%（设置页加深到 94% 保证文字清晰） -->
+    <div class="smp-right-panel" :class="{ 'is-settings': settingsMode }"></div>
+    <!-- 左侧面板 black 95%（设置页加深到 98%） -->
+    <div class="smp-left-panel" :class="{ 'is-settings': settingsMode }"></div>
 
     <!-- 底部封面条（模糊封面裁切 20%） -->
     <canvas class="smp-strip" ref="stripCanvas" width="800" height="94"></canvas>
@@ -42,12 +42,12 @@
     <SigmaText class="smp-time-left" :text="elapsedText" :size="14" :box-height="16" />
     <SigmaText class="smp-time-right" :text="durationText" :size="14" :box-width="50" :box-height="16" align="right" />
 
-    <!-- Logo：可变细字重，贴近旧 Jello 图标的字标 -->
-    <span class="smp-logo">Jello</span>
-    <span class="smp-logo-sub">music</span>
+    <!-- Logo：设置页时柔和淡出，由设置左栏替换字标 -->
+    <span class="smp-logo" :class="{ 'smp-layer-hidden': settingsMode }">Jello</span>
+    <span class="smp-logo-sub" :class="{ 'smp-layer-hidden': settingsMode }">music</span>
 
-    <!-- 左栏歌单（每日推荐 / 我喜欢 / 我的歌单…），位于封面之下 -->
-    <SigmaPlaylistPanel class="smp-playlist" :temporary-playlist="temporaryPlaylist" @select="onPlaylistSelect" />
+    <!-- 左栏歌单（每日推荐 / 我喜欢 / 我的歌单…），位于封面之下；设置页时平滑隐去 -->
+    <SigmaPlaylistPanel class="smp-playlist" :class="{ 'smp-layer-hidden': settingsMode }" :temporary-playlist="temporaryPlaylist" @select="onPlaylistSelect" />
 
     <!-- 控制按钮 -->
     <SigmaSmallImage class="smp-prev" :src="backwardsImg" @click="player?.playPrevious?.()" />
@@ -71,7 +71,7 @@
     <SigmaQueueList ref="queueListRef" :player="player" />
 
     <!-- 收藏到歌单按钮 + 弹窗 -->
-    <button type="button" class="smp-collect-btn" :title="songLiked ? '已在我喜欢' : '收藏到「我喜欢」'" @click="collectToLiked">
+    <button type="button" class="smp-collect-btn" :title="songLiked ? '取消收藏「我喜欢」' : '收藏到「我喜欢」'" @click="collectToLiked">
       <svg viewBox="0 0 24 24" :class="{ 'is-liked': songLiked }"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
     </button>
     <button type="button" class="smp-add-btn" title="添加到歌单" @click="openCollect">
@@ -79,8 +79,9 @@
     </button>
     <SigmaCollectModal ref="collectModalRef" :player="player" @collected="refreshLikedState" />
 
-    <!-- 搜索框 + 结果网格 -->
+    <!-- 搜索框 + 结果网格（设置页时平滑隐去，让上方右栏承载设置内容） -->
     <SigmaSearchBox
+      :class="{ 'smp-layer-hidden': settingsMode }"
       ref="searchBoxRef"
       :player="player"
       @open-playlist="onOpenSearchPlaylist"
@@ -117,14 +118,16 @@ import {
   collectSongToLiked,
   ensureLikedHashSet,
   isSongLiked,
-  markSongLiked
+  removeSongFromLiked,
+  subscribeLikedChange
 } from '../../services/api/collect.js';
 import SigmaText from './SigmaText.vue';
 import { useSigmaWindowDrag } from '../../composables/useSigmaWindowDrag.js';
 
 const props = defineProps({
   player: { type: Object, default: null },
-  spectrumEnabled: { type: Boolean, default: false }
+  spectrumEnabled: { type: Boolean, default: false },
+  settingsMode: { type: Boolean, default: false }
 });
 
 const auth = useAuthStore();
@@ -288,9 +291,10 @@ const temporaryPlaylist = ref(null);
 const queueListRef = ref(null);
 const collectModalRef = ref(null);
 
-// 心形状态：当前歌是否已在「我喜欢」。切歌先置灰再异步刷新（收藏成功后
-// SigmaCollectModal 会 emit collected 触发重算）；未登录保持灰。
+// 心形状态：当前歌是否已在「我喜欢」。切歌先置灰再异步刷新（收藏/取消后
+// 经 subscribeLikedChange 实时同步）；未登录保持灰。
 const songLiked = ref(false);
+let unsubscribeLiked = null;
 const refreshLikedState = async () => {
   const song = props.player?.currentSong;
   if (!auth.isAuthenticated || !song?.hash) {
@@ -305,9 +309,15 @@ watch(() => props.player?.currentSong?.hash, () => {
   refreshLikedState();
 });
 watch(() => auth.isAuthenticated, refreshLikedState);
-onMounted(refreshLikedState);
+onMounted(() => {
+  refreshLikedState();
+  unsubscribeLiked = subscribeLikedChange(() => {
+    const song = props.player?.currentSong;
+    songLiked.value = !!(auth.isAuthenticated && song?.hash && isSongLiked(song));
+  });
+});
 
-// 心形：一键收藏当前歌到「我喜欢」（已收藏时只提示，不重复请求）
+// 心形：一键收藏或取消收藏「我喜欢」
 const collecting = ref(false);
 const collectToLiked = async () => {
   const song = props.player?.currentSong;
@@ -319,19 +329,21 @@ const collectToLiked = async () => {
     emit('request-login');
     return;
   }
-  if (songLiked.value) {
-    window.dispatchEvent(new CustomEvent('jello:toast', { detail: '这首歌已在我喜欢' }));
-    return;
-  }
   if (collecting.value) return;
   collecting.value = true;
+  const wasLiked = songLiked.value;
   try {
-    await collectSongToLiked(song);
-    markSongLiked(song);
-    songLiked.value = true;
-    window.dispatchEvent(new CustomEvent('jello:toast', { detail: '已收藏到「我喜欢」' }));
+    if (wasLiked) {
+      await removeSongFromLiked(song);
+      songLiked.value = false;
+      window.dispatchEvent(new CustomEvent('jello:toast', { detail: '已从「我喜欢」取消收藏' }));
+    } else {
+      await collectSongToLiked(song);
+      songLiked.value = true;
+      window.dispatchEvent(new CustomEvent('jello:toast', { detail: '已收藏到「我喜欢」' }));
+    }
   } catch (error) {
-    window.dispatchEvent(new CustomEvent('jello:toast', { detail: error?.message || '收藏失败' }));
+    window.dispatchEvent(new CustomEvent('jello:toast', { detail: error?.message || (wasLiked ? '取消收藏失败' : '收藏失败') }));
   } finally {
     collecting.value = false;
   }
@@ -596,6 +608,8 @@ onBeforeUnmount(() => {
   unsubscribeOverhang = null;
   unsubscribeAnimateTo = null;
   unsubscribeAnimateStop = null;
+  unsubscribeLiked?.();
+  unsubscribeLiked = null;
 });
 </script>
 
@@ -672,6 +686,11 @@ onBeforeUnmount(() => {
   width: 550px;
   height: 506px;
   background: rgba(38, 38, 38, 0.8);
+  transition: background 0.22s ease;
+}
+
+.smp-right-panel.is-settings {
+  background: rgba(24, 24, 26, 0.94);
 }
 
 .smp-left-panel {
@@ -681,6 +700,11 @@ onBeforeUnmount(() => {
   width: 250px;
   height: 506px;
   background: rgba(0, 0, 0, 0.95);
+  transition: background 0.22s ease;
+}
+
+.smp-left-panel.is-settings {
+  background: rgba(0, 0, 0, 0.98);
 }
 
 /* ===== 底部封面条 ===== */
@@ -984,5 +1008,23 @@ onBeforeUnmount(() => {
   z-index: 50;
   cursor: pointer;
   -webkit-app-region: no-drag;
+}
+
+/* 设置页进出时，底壳与底栏保持常驻，主面板上的 Logo / 歌单 / 搜索列表平滑让位 */
+.smp-logo,
+.smp-logo-sub,
+.smp-playlist,
+.sigma-search-box {
+  transition: opacity 0.22s ease 0.07s, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.07s;
+}
+
+.smp-logo.smp-layer-hidden,
+.smp-logo-sub.smp-layer-hidden,
+.smp-playlist.smp-layer-hidden,
+.sigma-search-box.smp-layer-hidden {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.16s ease;
 }
 </style>

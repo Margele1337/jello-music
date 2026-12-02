@@ -19,8 +19,18 @@ const artistNames = (raw) => {
 
 const uniqueArtists = (names) => [...new Set(names.filter(Boolean))].join('、');
 
+const extractFileId = (raw) => {
+  const candidate = raw?.fileid ?? raw?.file_id;
+  if (candidate === undefined || candidate === null || candidate === '') return null;
+  const num = Number(candidate);
+  return Number.isFinite(num) && num > 0 ? num : null;
+};
+
 export const normalizeSong = (raw) => {
   if (!raw || typeof raw !== 'object') return null;
+
+  const fileId = extractFileId(raw);
+  const fileIdField = fileId !== null ? { fileId } : {};
 
   if ('FileHash' in raw || 'SongName' in raw || 'SingerName' in raw) {
     const hash = toText(raw.FileHash);
@@ -32,7 +42,8 @@ export const normalizeSong = (raw) => {
       img: coverUrl(raw.trans_param?.union_cover || raw.cover),
       timeLength: Math.max(0, Number(raw.Duration) || 0) * 1000,
       albumId: raw.AlbumID ? String(raw.AlbumID) : '',
-      albumAudioId: raw.MixSongID ? String(raw.MixSongID) : (raw.Audioid ? String(raw.Audioid) : '')
+      albumAudioId: raw.MixSongID ? String(raw.MixSongID) : (raw.Audioid ? String(raw.Audioid) : ''),
+      ...fileIdField
     };
   }
 
@@ -51,7 +62,8 @@ export const normalizeSong = (raw) => {
       img: coverUrl(raw.trans_param?.union_cover || raw.cover || raw.img),
       timeLength: Number(raw.timelen) || (Number(raw.time_length) || 0) * 1000,
       albumId: raw.album_id ? String(raw.album_id) : (raw.albuminfo?.id ? String(raw.albuminfo.id) : ''),
-      albumAudioId: raw.mixsongid ? String(raw.mixsongid) : (raw.audio_id ? String(raw.audio_id) : '')
+      albumAudioId: raw.mixsongid ? String(raw.mixsongid) : (raw.audio_id ? String(raw.audio_id) : ''),
+      ...fileIdField
     };
   }
 
@@ -62,7 +74,8 @@ export const normalizeSong = (raw) => {
     img: coverUrl(raw.trans_param?.union_cover || raw.cover || raw.sizable_cover),
     timeLength: (Number(raw.time_length) || 0) * 1000,
     albumId: raw.album_id ? String(raw.album_id) : '',
-    albumAudioId: raw.album_audio_id ? String(raw.album_audio_id) : (raw.mixsongid ? String(raw.mixsongid) : '')
+    albumAudioId: raw.album_audio_id ? String(raw.album_audio_id) : (raw.mixsongid ? String(raw.mixsongid) : ''),
+    ...fileIdField
   };
 };
 

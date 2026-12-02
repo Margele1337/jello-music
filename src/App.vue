@@ -4,20 +4,20 @@
          桌面歌词/频谱 HUD 窗口走各自的独立路由，不挂播放器。 -->
     <SigmaView v-if="showPlayerBase" class="app-base" />
     <RouterView v-slot="{ Component }">
-      <Transition name="view-fade">
+      <Transition :name="overlayTransitionName">
         <component :is="Component" v-if="route.path !== '/'" :key="route.fullPath"
-          :class="isOverlayRoute ? 'app-overlay' : null" />
+          :class="overlayClass" />
       </Transition>
     </RouterView>
   </div>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, computed, watch } from 'vue';
+import { onBeforeUnmount, onMounted, computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SigmaView from './views/SigmaView.vue';
 import defaultArtwork from './assets/sigma/music/artwork.png';
-import { collectSongToLiked } from './services/api/collect.js';
+import { toggleSongLiked } from './services/api/collect.js';
 import { getKaraokeLyrics, getLyrics, getPlaylistTracks, getSongInfoByHash } from './services/api/library.js';
 import {
   applyMediaMetadata,
@@ -43,6 +43,17 @@ const isHudRoute = computed(() => ['/desktop-lyrics', '/spectrum'].includes(rout
 const showPlayerBase = computed(() => !isHudRoute.value);
 // 设置/登录/歌词是叠在播放器上的全窗口浮层
 const isOverlayRoute = computed(() => ['/settings', '/login', '/lyrics'].includes(route.path));
+const overlayClass = computed(() => {
+  if (!isOverlayRoute.value) return null;
+  return route.path === '/settings' ? 'app-overlay-settings' : 'app-overlay';
+});
+// 设置页与主界面共享同一套 800x600 双栏底壳与底栏：进出设置走柔和的交叉淡入淡出+轻位移，
+// /login 与 /lyrics 保留原本的 view-fade 离场淡出
+const isSettingsTransition = ref(false);
+const overlayTransitionName = computed(() => (isSettingsTransition.value ? 'settings-fade' : 'view-fade'));
+watch(() => route.path, (next, prev) => {
+  isSettingsTransition.value = next === '/settings' || prev === '/settings';
+}, { immediate: true });
 
 // ===== 收起/弹出时的视图回切（1:1 对齐旧版 SigmaUI.onSigmaDockChanged）=====
 // 收起：若停留在设置/登录页，300ms 后带 0.3s 淡出切回播放器（40px 条显示的是播放器右缘）；
@@ -216,9 +227,9 @@ const handlePlayerCommand = (command) => {
   } else if (command === 'toggle-mode') {
     player.togglePlaybackMode();
   } else if (command === 'like') {
-    collectSongToLiked(player.currentSong)
-      .then(() => showToast('已添加到「我喜欢」'))
-      .catch((error) => showToast(error?.message || '收藏失败'));
+    toggleSongLiked(player.currentSong)
+      .then(({ liked }) => showToast(liked ? '已收藏到「我喜欢」' : '已从「我喜欢」取消收藏'))
+      .catch((error) => showToast(error?.message || '操作失败'));
   }
 };
 
@@ -447,6 +458,26 @@ onBeforeUnmount(() => {
 .view-fade-leave-to {
   opacity: 0;
 }
+
+/* 设置页进出过渡：底壳与底栏保持稳定，只让上层导航与设置面板顺滑渐入渐出 */
+.settings-fade-enter-active {
+  transition: opacity 0.24s ease 0.06s, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1) 0.06s;
+}
+
+.settings-fade-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.settings-fade-leave-active {
+  transition: opacity 0.16s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+
+.settings-fade-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
 </style>
 
 <style scoped>
@@ -465,5 +496,15 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 100;
+}
+
+.app-overlay-settings {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 800px;
+  height: 506px;
+  z-index: 100;
+  pointer-events: none;
 }
 </style>

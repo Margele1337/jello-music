@@ -110,3 +110,21 @@ test('coverUrl upgrades http and fills the size placeholder', () => {
   assert.equal(coverUrl('http://imge.kugou.com/a/{size}.jpg', 240), 'https://imge.kugou.com/a/240.jpg');
   assert.equal(coverUrl(''), '');
 });
+
+test('preserves positive numeric fileId on playlist tracks when present', () => {
+  const withFileId = normalizeSong({
+    hash: 'F123',
+    name: '晴天',
+    timelen: 1000,
+    fileid: 987654
+  });
+  assert.equal(withFileId.fileId, 987654);
+
+  const zeroFileId = normalizeSong({
+    hash: 'F124',
+    name: '晴天',
+    timelen: 1000,
+    fileid: 0
+  });
+  assert.equal('fileId' in zeroFileId, false);
+});

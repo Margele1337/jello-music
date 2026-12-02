@@ -27,8 +27,8 @@ const auth = useAuthStore();
 // 新增交互控件（地址输入行 / 更新进度条 / 更新说明）必须一并登记，否则点击会被窗口拖动吞掉
 const SETTINGS_NO_DRAG_SELECTOR = [
   'button', 'input', 'select', 'textarea', 'a',
-  '.settings-chip', '.row-pill', '.row-switch', '.row-seg', '.row-slider',
-  '.modal', '.modal-content', '.font-search', '.modal-close',
+  '.settings-nav-item', '.row-pill', '.row-switch', '.row-seg', '.sigma-flat-slider',
+  '.row-value-editable', '.modal', '.modal-content', '.font-search', '.modal-close',
   '.reset-section-btn', '.factory-reset-button', '.confirm-btn',
   '.row-field', '.field-input', '.field-btn', '.update-extra', '.update-progress', '.update-notes'
 ].join(', ');
@@ -53,8 +53,13 @@ const vipMessage = ref('');
 const vipError = ref(false);
 const claimedDay = ref(readClaimedDay());
 const activeTab = ref(0);
+const scrollContainerRef = ref(null);
 let noticeTimer = null;
 let unsubscribeUpdates = null;
+
+watch(activeTab, () => {
+  if (scrollContainerRef.value) scrollContainerRef.value.scrollTop = 0;
+});
 
 const setNotice = (text, duration = 3000) => {
   notice.value = text;
@@ -828,7 +833,73 @@ const onSegClick = (item, option) => {
   updateSetting(item.key, option.value);
 };
 
-const sliderDisplay = (item) => item.format(Number(settings[item.key]));
+const draggingSliderKey = ref('');
+const draggingSliderValue = ref(0);
+let sliderDragCleanup = null;
+
+const activeSliderNumber = (item) => (
+  draggingSliderKey.value === item.key ? draggingSliderValue.value : Number(settings[item.key])
+);
+
+const sliderDisplay = (item) => item.format(activeSliderNumber(item));
+
+const sliderPercent = (item) => {
+  const { min, max } = item.slider;
+  const span = max - min;
+  if (!(span > 0)) return 0;
+  return Math.max(0, Math.min(100, ((activeSliderNumber(item) - min) / span) * 100));
+};
+
+const snapSliderValue = (item, ratio) => {
+  const { min, max, step } = item.slider;
+  const clamped = Math.max(0, Math.min(1, ratio));
+  let value = min + clamped * (max - min);
+  if (Number.isFinite(step) && step > 0) {
+    value = min + Math.round((value - min) / step) * step;
+    value = Number(value.toFixed((String(step).split('.')[1] || '').length));
+  }
+  return Math.min(max, Math.max(min, value));
+};
+
+const onFlatSliderDown = (item, event) => {
+  const track = event.currentTarget;
+  if (!track) return;
+  event.preventDefault();
+  event.stopPropagation();
+  sliderDragCleanup?.();
+
+  const computeAt = (clientX) => {
+    const rect = track.getBoundingClientRect();
+    const ratio = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
+    return snapSliderValue(item, ratio);
+  };
+
+  draggingSliderKey.value = item.key;
+  draggingSliderValue.value = computeAt(event.clientX);
+
+  const onMove = (moveEvent) => {
+    draggingSliderValue.value = computeAt(moveEvent.clientX);
+  };
+  const cleanup = () => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    sliderDragCleanup = null;
+  };
+  const onUp = (upEvent) => {
+    const finalValue = computeAt(upEvent.clientX);
+    cleanup();
+    draggingSliderKey.value = '';
+    if (finalValue !== Number(settings[item.key])) {
+      updateSetting(item.key, finalValue);
+    }
+  };
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+  sliderDragCleanup = cleanup;
+};
 
 // ===== 滑条数值点击编辑：点数字 → 文本框，回车/失焦提交（Esc 取消） =====
 const editingSliderKey = ref('');
@@ -993,6 +1064,8 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  sliderDragCleanup?.();
+  sliderDragCleanup = null;
   window.removeEventListener('keydown', onKeyDown);
   clearTimeout(noticeTimer);
   unsubscribeUpdates?.();
@@ -1002,35 +1075,52 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="settings-page" @pointerdown="onSettingsDragPointerDown">
-    <!-- 顶栏：返回 + 登录/退出（对齐旧版 sigma-view-bar） -->
-    <div class="settings-view-bar">
-      <button type="button" class="back-btn" title="返回" aria-label="返回" @click="goBack">
+    <!-- 左侧栏顶部（0,0,250x78）：返回按钮 + 与主界面同款的 Jello settings 字标 -->
+    <div class="settings-left-header">
+      <button type="button" class="back-btn" title="返回播放器" aria-label="返回" @click="goBack">
         <SvgIcon name="chevronLeft" />
       </button>
-      <button type="button" class="switch-account" @click="onAccountAction">
-        {{ auth.isAuthenticated ? '退出登录' : '登录' }}
-      </button>
+      <span class="settings-logo">Jello</span>
+      <span class="settings-logo-sub">settings</span>
     </div>
 
-    <!-- 分类胶囊（替代左侧栏） -->
-    <div class="settings-chips">
-      <button v-for="(section, sectionIndex) in settingSections" :key="section.title" type="button"
-        class="settings-chip" :class="{ 'is-active': activeTab === sectionIndex }" @click="activeTab = sectionIndex">
+    <!-- 左侧栏分类导航（0,78,250x344）：沿用主界面歌单列表的无框居中样式，底部留空给封面与频谱开关 -->
+    <nav class="settings-nav" aria-label="设置分类">
+      <button
+        v-for="(section, sectionIndex) in settingSections"
+        :key="section.title"
+        type="button"
+        class="settings-nav-item"
+        :class="{ 'is-active': activeTab === sectionIndex }"
+        @click="activeTab = sectionIndex"
+      >
         {{ section.title }}
       </button>
-    </div>
+    </nav>
 
-    <div class="settings-scroll">
-      <div v-for="(section, sectionIndex) in settingSections" :key="section.title" v-show="activeTab === sectionIndex"
-        class="setting-section">
-        <div class="group-label">{{ section.title }}</div>
-        <div class="settings-rows">
+    <!-- 右侧内容区（250,0,550x506）：透明铺在主界面 rgba(38,38,38,0.8) 右面板上 -->
+    <section class="settings-right-pane">
+      <div class="settings-right-bar">
+        <div class="group-label">{{ settingSections[activeTab]?.title }}</div>
+        <button type="button" class="switch-account" @click="onAccountAction">
+          {{ auth.isAuthenticated ? '退出登录' : '登录' }}
+        </button>
+      </div>
+
+      <div ref="scrollContainerRef" class="settings-scroll">
+        <div v-for="(section, sectionIndex) in settingSections" :key="section.title" v-show="activeTab === sectionIndex"
+          class="setting-section">
+          <div class="settings-rows">
           <!-- 账号：登录态 + 概念版 VIP -->
           <template v-if="section.custom === 'account'">
             <div class="setting-row">
-              <div class="row-main">
+              <div class="row-left">
                 <SvgIcon name="user" class="row-icon" />
-                <span class="row-label">{{ loginStateText }}</span>
+                <div class="row-text">
+                  <div class="row-title-line">
+                    <span class="row-label">{{ loginStateText }}</span>
+                  </div>
+                </div>
               </div>
               <button v-if="auth.isAuthenticated" type="button" class="row-pill" @click.stop="logout">
                 <span>退出登录</span>
@@ -1041,40 +1131,50 @@ onBeforeUnmount(() => {
                 <SvgIcon name="chevron" />
               </button>
             </div>
-            <template v-if="auth.isAuthenticated">
-              <div class="setting-row">
-                <div class="row-main">
-                  <SvgIcon name="key" class="row-icon" />
-                  <span class="row-label">概念版 VIP</span>
+            <div v-if="auth.isAuthenticated" class="setting-row">
+              <div class="row-left">
+                <SvgIcon name="key" class="row-icon" />
+                <div class="row-text">
+                  <div class="row-title-line">
+                    <span class="row-label">概念版 VIP</span>
+                  </div>
+                  <p class="row-desc">{{ vipDescText }}</p>
+                  <p v-if="vipMessage" class="row-desc" :class="{ 'is-error': vipError }">{{ vipMessage }}</p>
                 </div>
-                <button type="button" class="row-pill" :disabled="!canClaimVip" @click.stop="claimVip">
-                  <span>{{ vipButtonLabel }}</span>
-                  <SvgIcon name="chevron" />
-                </button>
               </div>
-              <p class="row-desc">{{ vipDescText }}</p>
-              <p v-if="vipMessage" class="row-desc" :class="{ 'is-error': vipError }">{{ vipMessage }}</p>
-            </template>
+              <button type="button" class="row-pill" :disabled="!canClaimVip" @click.stop="claimVip">
+                <span>{{ vipButtonLabel }}</span>
+                <SvgIcon name="chevron" />
+              </button>
+            </div>
           </template>
 
           <!-- 通用行渲染（账号分区先渲染自定义块，再继续渲染自己的 items） -->
-          <template v-for="item in visibleItems(section)" :key="item.key">
+          <div v-for="item in visibleItems(section)" :key="item.key" class="setting-row-block">
             <div class="setting-row">
-              <div class="row-main">
+              <div class="row-left">
                 <SvgIcon :name="item.icon" class="row-icon" />
-                <span class="row-label">{{ labelText(item) }}</span>
-                <span v-if="item.experimental" class="row-tag">实验性</span>
-                <span v-else-if="item.tag" class="row-tag">{{ item.tag }}</span>
+                <div class="row-text">
+                  <div class="row-title-line">
+                    <span class="row-label">{{ labelText(item) }}</span>
+                    <span v-if="item.experimental" class="row-tag">实验性</span>
+                    <span v-else-if="item.tag" class="row-tag">{{ item.tag }}</span>
+                  </div>
+                  <p v-if="descText(item)" class="row-desc">{{ descText(item) }}</p>
+                  <p v-if="hintText(item)" class="row-desc" :class="{ 'is-error': hintTone(item) === 'error', 'is-ok': hintTone(item) === 'ok' }">
+                    {{ hintText(item) }}
+                  </p>
+                </div>
               </div>
 
-              <!-- 开关型：行内开关 -->
+              <!-- 开关型：极简黑白开关 -->
               <button v-if="item.control === 'toggle'" type="button" class="row-switch"
                 :class="{ 'is-on': !!settings[item.key] }" role="switch" :aria-checked="!!settings[item.key]"
                 :aria-label="labelText(item)" @click.stop="updateSetting(item.key, !settings[item.key])">
                 <i></i>
               </button>
 
-              <!-- 少量选项：行内分段按钮 -->
+              <!-- 少量选项：紧凑分段按钮 -->
               <div v-else-if="item.control === 'seg'" class="row-seg" :class="{ 'is-compact': item.segCompact }">
                 <button v-for="option in item.options" :key="String(option.value)" type="button"
                   :class="{ 'is-on': segIsOn(item, option) }" :disabled="segDisabled(item)"
@@ -1095,7 +1195,7 @@ onBeforeUnmount(() => {
                 </button>
               </div>
 
-              <!-- 滑条型：行内滑条 + 数值（点数值可直接输入，回车/失焦提交，Esc 取消） -->
+              <!-- 滑条型：Sigma 同款扁平纯白条滑块 + 可点按编辑数值 -->
               <div v-else-if="item.control === 'slider'" class="row-slider-wrap">
                 <input v-if="editingSliderKey === item.key" type="text" class="row-value-input"
                   v-model="editingSliderValue" spellcheck="false"
@@ -1104,22 +1204,28 @@ onBeforeUnmount(() => {
                   @blur="commitSliderEdit(item)" />
                 <span v-else class="row-value row-value-editable" title="点击输入数值"
                   @click="startSliderEdit(item, $event)">{{ sliderDisplay(item) }}</span>
-                <input type="range" class="row-slider" :min="item.slider.min" :max="item.slider.max"
-                  :step="item.slider.step" :value="settings[item.key]"
-                  @change="updateSetting(item.key, Number($event.target.value))" />
+                <div
+                  class="sigma-flat-slider"
+                  role="slider"
+                  tabindex="0"
+                  :aria-label="labelText(item)"
+                  :aria-valuemin="item.slider.min"
+                  :aria-valuemax="item.slider.max"
+                  :aria-valuenow="activeSliderNumber(item)"
+                  @pointerdown="onFlatSliderDown(item, $event)"
+                >
+                  <div class="sigma-flat-slider-track">
+                    <div class="sigma-flat-slider-fill" :style="{ width: `${sliderPercent(item)}%` }"></div>
+                  </div>
+                </div>
               </div>
 
-              <!-- 长列表 / 字体 / 设备 / 动作：值胶囊 -->
+              <!-- 长列表 / 字体 / 设备 / 动作：扁平微圆角按钮 -->
               <button v-else type="button" class="row-pill" :disabled="pillDisabled(item)" @click.stop="clickPill(item)">
                 <span>{{ pillText(item) }}</span>
                 <SvgIcon name="chevron" />
               </button>
             </div>
-
-            <p v-if="descText(item)" class="row-desc">{{ descText(item) }}</p>
-            <p v-if="hintText(item)" class="row-desc" :class="{ 'is-error': hintTone(item) === 'error', 'is-ok': hintTone(item) === 'ok' }">
-              {{ hintText(item) }}
-            </p>
 
             <!-- 更新行专属：下载进度条 + 版本说明（纯文本、限高可滚） -->
             <div v-if="item.key === 'update' && (isDownloadingUpdate || updateNotes)" class="update-extra">
@@ -1129,7 +1235,7 @@ onBeforeUnmount(() => {
               </div>
               <pre v-if="updateNotes" class="update-notes">{{ updateNotes }}</pre>
             </div>
-          </template>
+          </div>
         </div>
         <p v-if="section.description" class="group-desc">{{ section.description }}</p>
         <div v-if="hasSectionReset(section)" class="group-footer">
@@ -1138,19 +1244,20 @@ onBeforeUnmount(() => {
             重置{{ section.title }}
           </button>
         </div>
-      </div>
 
-      <div class="settings-footer">
-        <div class="version-info">
-          <p>© Jello Music</p>
-          <span>{{ footerVersionText }}</span>
+        <div v-if="section.title === '系统'" class="settings-footer">
+          <div class="version-info">
+            <p>© Jello Music</p>
+            <span>{{ footerVersionText }}</span>
+          </div>
+          <button type="button" class="factory-reset-button" @click="factoryReset">
+            <SvgIcon name="trash" />
+            重置应用
+          </button>
         </div>
-        <button type="button" class="factory-reset-button" @click="factoryReset">
-          <SvgIcon name="trash" />
-          重置应用
-        </button>
       </div>
-    </div>
+      </div>
+    </section>
 
     <!-- 选择弹窗：只服务长列表（音质 / 字体 / 输出设备） -->
     <teleport to="body">
@@ -1211,105 +1318,161 @@ onBeforeUnmount(() => {
    字体栈：参考版的 JelloLight 在本仓库不存在，替换为 src/styles.css 的
    'Segoe UI','Microsoft YaHei'，保留其余回退。 */
 .settings-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  /* 无边框透明窗口：设置页自铺不透明底。旧版设置是 v-if 换页、播放器不在
-     底下，0.96 的底看不出透影；新版播放器常驻、设置叠在上面，半透明会把
-     播放器透出来，故用实色还原旧版观感 */
-  background: #101114;
+  position: relative;
+  width: 800px;
+  height: 506px;
+  /* 仅占上方 800x506 区域且外框穿透点击：底部 94px 播放条与左下角封面/频谱开关
+     直接透出并交互底层 SigmaMusicPlayer，双栏半透明底色也由底壳统一承接 */
+  background: transparent;
+  pointer-events: none;
   font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
   color: #ece9f1;
   overflow: hidden;
-  animation: settings-fade 0.25s ease;
+  user-select: none;
 }
 
-@keyframes settings-fade {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-
-/* ===== 顶栏（对齐旧版 sigma-view-bar） ===== */
-.settings-view-bar {
-  height: 48px;
-  flex: 0 0 48px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
+/* ===== 左栏顶部（0,0,250x78） ===== */
+.settings-left-header {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 250px;
+  height: 78px;
+  pointer-events: auto;
 }
 
 .back-btn {
-  width: 32px;
-  height: 32px;
+  position: absolute;
+  left: 14px;
+  top: 22px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
   border-radius: 6px;
-  background: rgba(254, 254, 254, 0.1);
+  background: rgba(254, 254, 254, 0.08);
   color: #fefefe;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
 .back-btn:hover {
-  background: rgba(254, 254, 254, 0.2);
+  background: rgba(254, 254, 254, 0.18);
 }
 
 .back-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
+}
+
+.settings-logo {
+  position: absolute;
+  left: 55px;
+  top: 14px;
+  font-family: 'SigmaVariable', 'SigmaLight', sans-serif;
+  font-weight: 200;
+  font-size: 40px;
+  line-height: 44px;
+  color: #fefefe;
+  pointer-events: none;
+}
+
+.settings-logo-sub {
+  position: absolute;
+  left: 135px;
+  top: 42px;
+  font-family: 'SigmaVariable', 'SigmaLight', sans-serif;
+  font-weight: 300;
+  font-size: 20px;
+  line-height: 22px;
+  color: #fefefe;
+  pointer-events: none;
+}
+
+/* ===== 左栏分类导航（0,78,250x344，避让 y>=430 的封面与频谱按钮） ===== */
+.settings-nav {
+  position: absolute;
+  left: 0;
+  top: 78px;
+  width: 250px;
+  height: 344px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px 16px;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+
+.settings-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-nav-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  margin-bottom: 2px;
+  border: none;
+  background: transparent;
+  color: rgba(254, 254, 254, 0.55);
+  font-family: 'SigmaLight', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+  transition: color 0.15s ease;
+}
+
+.settings-nav-item:hover,
+.settings-nav-item.is-active {
+  color: #fefefe;
+}
+
+/* ===== 右侧内容区（250,0,550x506） ===== */
+.settings-right-pane {
+  position: absolute;
+  left: 250px;
+  top: 0;
+  width: 550px;
+  height: 506px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.settings-right-bar {
+  height: 52px;
+  flex: 0 0 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px 8px;
+  border-bottom: 1px solid rgba(254, 254, 254, 0.06);
 }
 
 .switch-account {
-  margin-left: auto;
-  height: 32px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(254, 254, 254, 0.1);
-  color: #fefefe;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid rgba(254, 254, 254, 0.12);
+  border-radius: 4px;
+  background: rgba(254, 254, 254, 0.05);
+  color: rgba(254, 254, 254, 0.85);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .switch-account:hover {
-  background: rgba(254, 254, 254, 0.2);
-}
-
-/* ===== 分类胶囊 ===== */
-.settings-chips {
-  flex: 0 0 auto;
-  display: flex;
-  gap: 8px;
-  padding: 8px 18px 10px;
-}
-
-.settings-chip {
-  height: 30px;
-  padding: 0 18px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(254, 254, 254, 0.06);
-  color: rgba(236, 233, 241, 0.55);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
-}
-
-.settings-chip:hover {
   background: rgba(254, 254, 254, 0.12);
-  color: #ece9f1;
-}
-
-.settings-chip.is-active {
-  background: #FF69B4;
-  color: #fff;
-  box-shadow: 0 3px 12px rgba(255, 105, 180, 0.4);
+  color: #fefefe;
 }
 
 /* ===== 滚动区 ===== */
@@ -1317,7 +1480,7 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 18px 16px;
+  padding: 6px 20px 18px;
 }
 
 /* 隐藏滚动条（保留滚动）：主滚动区与弹窗统一处理 */
@@ -1334,79 +1497,103 @@ onBeforeUnmount(() => {
 }
 
 .group-label {
-  font-size: 12px;
-  letter-spacing: 3px;
-  color: #FF69B4;
-  margin: 10px 2px 10px;
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: rgba(254, 254, 254, 0.88);
+  margin: 0;
 }
 
 .group-desc {
-  margin: 10px 2px 0;
-  color: rgba(236, 233, 241, 0.55);
-  font-size: 12px;
-  line-height: 1.7;
+  margin: 10px 6px 0;
+  color: rgba(254, 254, 254, 0.45);
+  font-size: 11.5px;
+  line-height: 1.55;
 }
 
 .row-desc {
-  margin: -1px 4px 2px;
-  color: rgba(236, 233, 241, 0.55);
+  margin: 2px 0 0;
+  color: rgba(254, 254, 254, 0.42);
   font-size: 11.5px;
-  line-height: 1.6;
+  line-height: 1.45;
 }
 
 .row-desc.is-error {
-  color: #ff8f8f;
+  color: #f39a9a;
 }
 
 .row-desc.is-ok {
-  color: rgba(255, 154, 213, 0.95);
+  color: rgba(254, 254, 254, 0.85);
 }
 
 .settings-rows {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 0;
 }
 
-/* ===== 设置行 ===== */
+/* ===== 设置行（方案一：去卡片框 + 细分割线 + 说明收进行内） ===== */
+.setting-row-block {
+  border-bottom: 1px solid rgba(254, 254, 254, 0.06);
+}
+
+.setting-row-block:last-child {
+  border-bottom: none;
+}
+
+.settings-rows > .setting-row {
+  border-bottom: 1px solid rgba(254, 254, 254, 0.06);
+}
+
+.settings-rows > .setting-row:last-child {
+  border-bottom: none;
+}
+
 .setting-row {
-  background: rgba(254, 254, 254, 0.045);
-  border: 1px solid rgba(254, 254, 254, 0.07);
-  border-radius: 10px;
-  padding: 10px 14px;
+  padding: 12px 6px;
   min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  transition: border-color 0.12s, background 0.12s;
+  border-radius: 4px;
+  transition: background 0.12s;
 }
 
 .setting-row:hover {
-  background: rgba(254, 254, 254, 0.07);
-  border-color: rgba(255, 105, 180, 0.35);
+  background: rgba(254, 254, 254, 0.035);
 }
 
-.row-main {
+.row-left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
-/* 对齐参考版 .row-main > i：强调色、13px 字号、18px 宽、居中 */
-.row-main .row-icon {
-  color: #FF69B4;
-  width: 18px;
-  height: 18px;
-  font-size: 13px;
-  text-align: center;
+.row-left .row-icon {
+  color: rgba(254, 254, 254, 0.72);
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
   flex: 0 0 auto;
 }
 
+.row-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .row-label {
-  font-size: 14px;
-  color: #ece9f1;
+  font-size: 13px;
+  color: #fefefe;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1414,21 +1601,22 @@ onBeforeUnmount(() => {
 
 .row-tag {
   font-size: 11px;
-  color: rgba(236, 233, 241, 0.35);
+  color: rgba(254, 254, 254, 0.45);
   border: 1px solid rgba(254, 254, 254, 0.16);
-  border-radius: 4px;
-  padding: 1px 6px;
+  border-radius: 2px;
+  padding: 0 5px;
+  line-height: 16px;
   flex: 0 0 auto;
 }
 
-/* ===== 行内开关 ===== */
+/* ===== 行内开关（极简黑白微圆角） ===== */
 .row-switch {
-  width: 40px;
-  height: 22px;
+  width: 36px;
+  height: 20px;
   flex: 0 0 auto;
   border: none;
-  border-radius: 999px;
-  background: rgba(254, 254, 254, 0.16);
+  border-radius: 3px;
+  background: rgba(254, 254, 254, 0.14);
   position: relative;
   cursor: pointer;
   transition: background 0.15s;
@@ -1439,51 +1627,54 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
   background: #fefefe;
-  transition: transform 0.15s;
+  transition: transform 0.15s, background 0.15s;
 }
 
 .row-switch.is-on {
-  background: #FF69B4;
+  background: #fefefe;
 }
 
 .row-switch.is-on i {
-  transform: translateX(18px);
+  background: #141418;
+  transform: translateX(16px);
 }
 
 /* ===== 行内分段按钮 ===== */
 .row-seg {
   display: flex;
-  gap: 4px;
-  background: rgba(254, 254, 254, 0.06);
-  border-radius: 999px;
-  padding: 3px;
+  gap: 2px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(254, 254, 254, 0.07);
+  border-radius: 4px;
+  padding: 2px;
   flex: 0 0 auto;
 }
 
 .row-seg button {
-  height: 24px;
-  padding: 0 12px;
+  height: 22px;
+  padding: 0 11px;
   border: none;
-  border-radius: 999px;
+  border-radius: 3px;
   background: transparent;
-  color: rgba(236, 233, 241, 0.55);
+  color: rgba(254, 254, 254, 0.55);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
 
 .row-seg button:hover:not(:disabled) {
-  color: #ece9f1;
+  color: #fefefe;
 }
 
 .row-seg button.is-on {
-  background: #FF69B4;
-  color: #fff;
+  background: #fefefe;
+  color: #141418;
+  font-weight: 600;
 }
 
 .row-seg button:disabled {
@@ -1491,7 +1682,6 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 
-/* 6 档播放速率（含 0.5x）在 800px 窗口里会顶到右缘：收紧一档内边距与间隙 */
 .row-seg.is-compact {
   gap: 2px;
   padding: 2px;
@@ -1503,7 +1693,7 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
 }
 
-/* ===== 行内滑条 ===== */
+/* ===== 行内滑条（Sigma 同款扁平纯白条滑块） ===== */
 .row-slider-wrap {
   display: flex;
   align-items: center;
@@ -1512,79 +1702,98 @@ onBeforeUnmount(() => {
 }
 
 .row-value {
-  font-size: 13px;
-  color: rgba(255, 154, 213, 0.9);
-  min-width: 52px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(254, 254, 254, 0.85);
+  min-width: 48px;
   text-align: right;
 }
 
 /* 滑条数值可点击输入：虚线下划线提示可编辑 */
 .row-value-editable {
   cursor: pointer;
-  border-bottom: 1px dashed rgba(255, 154, 213, 0.35);
+  border-bottom: 1px dashed rgba(254, 254, 254, 0.24);
 }
 
 .row-value-input {
-  width: 64px;
+  width: 60px;
   min-width: 0;
   padding: 1px 6px;
-  background: rgba(254, 254, 254, 0.06);
-  border: 1px solid rgba(255, 105, 180, 0.45);
-  border-radius: 4px;
-  color: #ece9f1;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(254, 254, 254, 0.45);
+  border-radius: 3px;
+  color: #fefefe;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   text-align: right;
   outline: none;
 }
 
-.row-slider {
-  width: 140px;
-  accent-color: #FF69B4;
+.sigma-flat-slider {
+  position: relative;
+  width: 136px;
+  height: 20px;
+  display: flex;
+  align-items: center;
   cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.sigma-flat-slider-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(1, 1, 1, 0.45);
+  overflow: hidden;
+}
+
+.sigma-flat-slider-fill {
+  height: 100%;
+  background: #fefefe;
 }
 
 /* ===== 行内地址输入 ===== */
 .row-field {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 280px;
 }
 
 .field-input {
   flex: 1 1 auto;
   min-width: 0;
-  width: 190px;
-  height: 30px;
-  padding: 0 10px;
+  width: 165px;
+  max-width: 200px;
+  height: 28px;
+  padding: 0 9px;
   border: 1px solid rgba(254, 254, 254, 0.12);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  color: #ece9f1;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fefefe;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   outline: none;
   transition: border-color 0.12s;
 }
 
 .field-input::placeholder {
-  color: rgba(236, 233, 241, 0.3);
+  color: rgba(254, 254, 254, 0.28);
 }
 
 .field-input:focus {
-  border-color: #FF69B4;
+  border-color: rgba(254, 254, 254, 0.5);
 }
 
 .field-btn {
   flex: 0 0 auto;
-  height: 30px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(255, 105, 180, 0.16);
-  color: rgba(255, 154, 213, 0.95);
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(254, 254, 254, 0.12);
+  border-radius: 4px;
+  background: rgba(254, 254, 254, 0.08);
+  color: #fefefe;
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -1592,7 +1801,7 @@ onBeforeUnmount(() => {
 }
 
 .field-btn:hover:not(:disabled) {
-  background: rgba(255, 105, 180, 0.28);
+  background: rgba(254, 254, 254, 0.16);
 }
 
 .field-btn:disabled {
@@ -1602,24 +1811,22 @@ onBeforeUnmount(() => {
 
 /* ===== 更新进度 / 版本说明 ===== */
 .update-extra {
-  margin: -1px 4px 2px;
+  margin: 0 6px 10px 32px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .update-progress {
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(254, 254, 254, 0.1);
+  height: 4px;
+  background: rgba(1, 1, 1, 0.45);
   overflow: hidden;
 }
 
 .update-progress i {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  background: #FF69B4;
+  background: #fefefe;
   transition: width 0.2s ease;
 }
 
@@ -1629,9 +1836,9 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 9px 11px;
   border: 1px solid rgba(254, 254, 254, 0.07);
-  border-radius: 8px;
+  border-radius: 4px;
   background: rgba(0, 0, 0, 0.28);
-  color: rgba(236, 233, 241, 0.65);
+  color: rgba(254, 254, 254, 0.65);
   font-family: inherit;
   font-size: 11.5px;
   line-height: 1.6;
@@ -1644,23 +1851,23 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-/* ===== 值胶囊 ===== */
+/* ===== 值/动作按钮 ===== */
 .row-pill {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(254, 254, 254, 0.08);
-  color: rgba(236, 233, 241, 0.55);
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid rgba(254, 254, 254, 0.12);
+  border-radius: 4px;
+  background: rgba(254, 254, 254, 0.05);
+  color: rgba(254, 254, 254, 0.8);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
-  max-width: 240px;
+  max-width: 205px;
   flex: 0 0 auto;
-  transition: background 0.12s;
+  transition: background 0.12s, color 0.12s;
 }
 
 .row-pill span {
@@ -1672,13 +1879,13 @@ onBeforeUnmount(() => {
 .row-pill svg {
   width: 10px;
   height: 10px;
-  opacity: 0.5;
+  opacity: 0.45;
   flex: 0 0 auto;
 }
 
 .row-pill:hover:not(:disabled) {
-  background: rgba(254, 254, 254, 0.16);
-  color: #ece9f1;
+  background: rgba(254, 254, 254, 0.12);
+  color: #fefefe;
 }
 
 .row-pill:disabled {
@@ -1690,20 +1897,20 @@ onBeforeUnmount(() => {
 .group-footer {
   display: flex;
   justify-content: flex-end;
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .reset-section-btn {
   display: inline-flex;
   align-items: center;
-  height: 26px;
-  padding: 0 12px;
+  height: 24px;
+  padding: 0 10px;
   border: none;
-  border-radius: 999px;
+  border-radius: 4px;
   background: transparent;
-  color: rgba(236, 233, 241, 0.35);
+  color: rgba(254, 254, 254, 0.38);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
   transition: color 0.12s, background 0.12s;
 }
@@ -1715,7 +1922,7 @@ onBeforeUnmount(() => {
 }
 
 .reset-section-btn:hover {
-  color: #ece9f1;
+  color: #fefefe;
   background: rgba(254, 254, 254, 0.06);
 }
 
@@ -1723,33 +1930,33 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 18px;
-  padding: 12px 4px 4px;
+  margin-top: 14px;
+  padding: 12px 6px 4px;
   border-top: 1px solid rgba(254, 254, 254, 0.07);
 }
 
 .version-info p {
   margin: 0 0 2px;
   font-size: 12px;
-  color: rgba(236, 233, 241, 0.55);
+  color: rgba(254, 254, 254, 0.55);
 }
 
 .version-info span {
   font-size: 11px;
-  color: rgba(236, 233, 241, 0.35);
+  color: rgba(254, 254, 254, 0.38);
 }
 
 .factory-reset-button {
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  padding: 0 16px;
-  border: 1px solid rgba(255, 105, 180, 0.35);
-  border-radius: 999px;
-  background: rgba(255, 105, 180, 0.16);
-  color: rgba(255, 154, 213, 0.95);
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(235, 95, 115, 0.35);
+  border-radius: 4px;
+  background: rgba(235, 95, 115, 0.12);
+  color: #f3a3af;
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
   transition: background 0.12s;
 }
@@ -1761,7 +1968,7 @@ onBeforeUnmount(() => {
 }
 
 .factory-reset-button:hover {
-  background: rgba(255, 105, 180, 0.28);
+  background: rgba(235, 95, 115, 0.22);
 }
 
 /* ===== 弹窗（深色玻璃） ===== */
@@ -1780,10 +1987,10 @@ onBeforeUnmount(() => {
   max-width: calc(100% - 48px);
   max-height: 70vh;
   overflow-y: auto;
-  background: rgba(22, 20, 28, 0.97);
+  background: rgba(24, 24, 26, 0.96);
   border: 1px solid rgba(254, 254, 254, 0.1);
-  border-radius: 16px;
-  padding: 20px;
+  border-radius: 8px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1792,9 +1999,9 @@ onBeforeUnmount(() => {
 .modal-content h3 {
   margin: 0;
   font-family: inherit;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 500;
-  color: #ece9f1;
+  color: #fefefe;
   text-align: center;
 }
 
@@ -1804,67 +2011,68 @@ onBeforeUnmount(() => {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   max-height: 300px;
   overflow-y: auto;
 }
 
 .modal-content li {
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 4px;
   font-family: inherit;
   font-size: 13px;
-  color: rgba(236, 233, 241, 0.55);
+  color: rgba(254, 254, 254, 0.55);
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
 
 .modal-content li:hover {
-  background: rgba(255, 105, 180, 0.16);
-  color: #ece9f1;
+  background: rgba(254, 254, 254, 0.08);
+  color: #fefefe;
 }
 
 .modal-content li.is-current {
-  color: #FF69B4;
+  background: rgba(254, 254, 254, 0.12);
+  color: #fefefe;
   font-weight: 600;
 }
 
 .font-search {
-  height: 32px;
+  height: 30px;
   border: 1px solid rgba(254, 254, 254, 0.12);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  color: #ece9f1;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fefefe;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   padding: 0 10px;
   outline: none;
 }
 
 .font-search:focus {
-  border-color: #FF69B4;
+  border-color: rgba(254, 254, 254, 0.5);
 }
 
 .modal-close {
-  height: 32px;
-  border: none;
-  border-radius: 999px;
-  background: rgba(254, 254, 254, 0.08);
-  color: #ece9f1;
+  height: 30px;
+  border: 1px solid rgba(254, 254, 254, 0.1);
+  border-radius: 4px;
+  background: rgba(254, 254, 254, 0.06);
+  color: #fefefe;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: background 0.12s;
 }
 
 .modal-close:hover {
-  background: rgba(254, 254, 254, 0.16);
+  background: rgba(254, 254, 254, 0.14);
 }
 
 /* ===== 二次确认弹窗 ===== */
 .confirm-message {
   margin: 0;
-  color: rgba(236, 233, 241, 0.55);
+  color: rgba(254, 254, 254, 0.58);
   font-size: 13px;
   line-height: 1.6;
   text-align: center;
@@ -1881,35 +2089,35 @@ onBeforeUnmount(() => {
 
 .confirm-btn {
   flex: 1;
-  height: 32px;
-  border: none;
-  border-radius: 999px;
-  background: #FF69B4;
-  color: #fff;
+  height: 30px;
+  border: 1px solid rgba(235, 95, 115, 0.45);
+  border-radius: 4px;
+  background: rgba(235, 95, 115, 0.22);
+  color: #ffdce2;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: background 0.12s;
 }
 
 .confirm-btn:hover {
-  background: #ff7fbf;
+  background: rgba(235, 95, 115, 0.34);
 }
 
-/* ===== 提示条 ===== */
+/* ===== 提示条（停靠在右栏下沿上方，不遮挡底部 94px 播放条） ===== */
 .notice {
   position: fixed;
-  left: 50%;
-  bottom: 18px;
+  left: 525px;
+  bottom: 108px;
   transform: translateX(-50%);
   z-index: 1100;
-  max-width: calc(100% - 48px);
+  max-width: 510px;
   margin: 0;
-  padding: 9px 18px;
-  border: 1px solid rgba(254, 254, 254, 0.1);
-  border-radius: 999px;
-  background: rgba(22, 20, 28, 0.97);
-  color: rgba(255, 154, 213, 0.95);
+  padding: 8px 16px;
+  border: 1px solid rgba(254, 254, 254, 0.12);
+  border-radius: 4px;
+  background: rgba(24, 24, 26, 0.96);
+  color: #fefefe;
   font-size: 12px;
   text-align: center;
 }
