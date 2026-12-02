@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   NUDGE_BACK_MS,
+  NUDGE_MAX_PX,
+  NUDGE_MIN_PX,
   NUDGE_OUT_MS,
   resolveDragTargetX,
-  resolveNudgeFrame
+  resolveNudgeFrame,
+  resolveNudgeTarget
 } from '../shared/dragTarget.js';
 
 // 1920 宽单显示器、面板 800：屏幕内最大 X = 1120，橡皮筋触发线 = desired > 2120
@@ -81,4 +86,30 @@ test('moving desired during the back leg keeps the endpoint glued to it', () => 
   const frame = resolveNudgeFrame({ ...gesture, desiredX: 1100, elapsedMs: NUDGE_OUT_MS + NUDGE_BACK_MS });
   assert.equal(frame.x, 1100);
   assert.equal(frame.done, true);
+});
+
+test('resolveNudgeTarget aims toward right-edge vertical center and caps step by NUDGE_MAX_PX', () => {
+  const target = resolveNudgeTarget({ fromX: 1000, fromY: 40, dockX: 1880, centerY: 220 });
+  assert.ok(target);
+  const dx = target.outX - 1000;
+  const dy = target.outY - 40;
+  assert.ok(dx > 0 && dy > 0, '顶部偏左位置轻推应同时向右下中心移动');
+  assert.ok(Math.abs(Math.hypot(dx, dy) - NUDGE_MAX_PX) < 1e-6);
+  // 方向角与 (dockX - fromX, centerY - fromY) 一致
+  assert.ok(Math.abs(dx / dy - 880 / 180) < 1e-6);
+});
+
+test('resolveNudgeTarget falls back to NUDGE_MIN_PX rightward when already overhanging dockX', () => {
+  const target = resolveNudgeTarget({ fromX: 1900, fromY: 420, dockX: 1880, centerY: 220 });
+  assert.deepEqual(target, { outX: 1900 + NUDGE_MIN_PX, outY: 420 - 50 });
+});
+
+test('sigma-reveal keyframes do not lock opacity so right-edge overhang turns translucent immediately', () => {
+  const sfc = fs.readFileSync(
+    fileURLToPath(new URL('../src/components/sigma/SigmaMusicPlayer.vue', import.meta.url)),
+    'utf8'
+  );
+  const match = sfc.match(/@keyframes sigma-reveal\s*\{([\s\S]*?)\n\}/);
+  assert.ok(match, '应存在 @keyframes sigma-reveal');
+  assert.doesNotMatch(match[1], /opacity\s*:/);
 });

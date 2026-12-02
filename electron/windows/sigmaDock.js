@@ -1,6 +1,6 @@
 import { screen } from 'electron';
 import { getForegroundFullscreenState } from '../services/fullscreenWatcher.js';
-import { resolveDragTargetX } from '../../shared/dragTarget.js';
+import { resolveDragTargetX, resolveNudgeTarget } from '../../shared/dragTarget.js';
 import { IPC } from '../../shared/ipc.js';
 
 // 右侧收起/呼出：1:1 移植旧版 sigmaWindow.js 的行为。
@@ -206,6 +206,10 @@ export const applyAnimatePosition = (x, y) => {
   lastX = x;
   lastY = y;
   setBoundsAt(win, x, y);
+  if (animationKind === 'nudge') {
+    const area = areaFor(win);
+    setOverhanging(x + WINDOW_WIDTH > area.x + area.width);
+  }
 };
 
 // 渲染进程动画结束（主进程接管后忽略，避免误取消）
@@ -382,15 +386,12 @@ export const isMainWindowDragActive = () => dragActive;
 
 export const isNudgeActive = () => Date.now() < nudgeActiveUntil;
 
-const NUDGE_OUT_RATIO = 0.25;   // 出程位移 = 距收起位距离的 25%（「移动一点」）
-const NUDGE_MAX_PX = 140;       // 出程位移上限
-const NUDGE_MIN_PX = 24;        // 已悬出收起位时的保底可见位移
 // 主进程侧轻推标志的兜底时限：正常手势 ~360ms，渲染层结束时会回报清零，
 // 这里只防渲染层失联后标志永久悬挂
 const NUDGE_FLAG_FALLBACK_MS = 900;
 
-// 下发轻推起手帧并进入 renderer 动画态：手势由渲染层 rAF 驱动，逐帧经
-// animate-position 落位，结束时回报 nudge-done
+// 下发轻推起手帧并进入 renderer 动画态：向右侧停靠中心（dockX, centerY）
+// 轻推预览，手势由渲染层 rAF 驱动，逐帧经 animate-position 落位，结束时回报 nudge-done
 export const beginNudge = () => {
   const win = getWindow();
   if (!win || win.isDestroyed() || !win.isVisible()) return false;
@@ -398,12 +399,16 @@ export const beginNudge = () => {
   const bounds = win.getBounds();
   const area = areaFor(win);
   const dockX = area.x + area.width - DOCK_VISIBLE;
-  // 已悬出收起位（向右拖过头）时给保底可见位移：轻推路径绝不落回「真收起」
-  const towardDock = dockX - bounds.x;
-  const excursion = towardDock > 0
-    ? Math.min(NUDGE_MAX_PX, towardDock * NUDGE_OUT_RATIO)
-    : NUDGE_MIN_PX;
-  if (excursion < 2) return false;
+  const centerY = centerYFor(area);
+  const target = resolveNudgeTarget({
+    fromX: bounds.x,
+    fromY: bounds.y,
+    dockX,
+    centerY
+  });
+  if (!target) return false;
+  const outX = target.outX;
+  const outY = Math.min(Math.max(target.outY, area.y), area.y + area.height - WINDOW_HEIGHT);
   animating = true;
   animationKind = 'nudge';
   animationMode = 'renderer';
@@ -413,8 +418,8 @@ export const beginNudge = () => {
   win.webContents.send(IPC.WINDOW_NUDGE_START, {
     fromX: bounds.x,
     fromY: bounds.y,
-    outX: bounds.x + excursion,
-    outY: bounds.y
+    outX,
+    outY
   });
   return true;
 };
@@ -424,6 +429,12 @@ export const finishWindowNudge = () => {
   nudgeActiveUntil = 0;
   if (animating && animationMode === 'renderer' && animationKind === 'nudge') {
     cancelAnimation();
+  }
+  const win = getWindow();
+  if (win && !win.isDestroyed() && !docked) {
+    const bounds = win.getBounds();
+    const area = areaFor(win);
+    setOverhanging(bounds.x + WINDOW_WIDTH > area.x + area.width);
   }
 };
 

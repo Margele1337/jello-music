@@ -5,6 +5,32 @@
 
 export const RUBBER_BAND_THRESHOLD_PX = 200;   // 原版 var14
 export const RUBBER_BAND_MIN_MOVED_X = 70;
+export const NUDGE_OUT_RATIO = 0.25;         // 出程位移 = 距停靠位距离的 25%
+export const NUDGE_MAX_PX = 140;             // 出程位移上限
+export const NUDGE_MIN_PX = 24;              // 已悬出停靠线时的保底可见位移
+
+/**
+ * 解析「侧边轻推」出程目标：向右侧停靠中心（dockX, centerY）斜向推进，
+ * 而非仅水平右推。
+ */
+export const resolveNudgeTarget = ({ fromX, fromY, dockX, centerY }) => {
+  const dx = dockX - fromX;
+  const dy = centerY - fromY;
+  if (dx <= 0) {
+    return {
+      outX: fromX + NUDGE_MIN_PX,
+      outY: fromY + dy * NUDGE_OUT_RATIO
+    };
+  }
+  const dist = Math.hypot(dx, dy);
+  const stepDist = Math.min(NUDGE_MAX_PX, dist * NUDGE_OUT_RATIO);
+  if (stepDist < 2 || dist === 0) return null;
+  const scale = stepDist / dist;
+  return {
+    outX: fromX + dx * scale,
+    outY: fromY + dy * scale
+  };
+};
 
 /**
  * @param {number} desiredX 渲染层算出的期望 X（按下基准 + 鼠标位移，可为浮点）
