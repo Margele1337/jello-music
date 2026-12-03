@@ -23,7 +23,7 @@ export const nextLowerQuality = (quality) => {
 
 export const DATA_SOURCE_VALUES = Object.freeze(['concept', 'official']);
 export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
-export const SPECTRUM_PRESET_VALUES = Object.freeze(['original', 'legacy']);
+export const SPECTRUM_PRESET_VALUES = Object.freeze(['legacy']);
 
 export const API_BASE_URL_MODES = Object.freeze(['default', 'custom']);
 
@@ -131,6 +131,8 @@ export const SETTING_DEFAULTS = Object.freeze({
   spectrumInfoVisible: true,
   spectrumSigmaSmoothing: 0.335,
   spectrumAvDelayMs: 590,
+  // legacy 攒批推进间隔（ms）：0 = 逐帧实时推进；250 = legacy 原台阶节奏
+  spectrumBurstMs: 250,
   // HUD 目标电平的刷新间隔：50ms ≈ 跟手；约 500ms ≈ 「一秒变一两次」的慢节奏
   spectrumUpdateMs: 500,
   // 频谱预设：legacy（预设 1，默认）= legacy 复刻——实时 tap（自解码分析不接管）、
@@ -251,6 +253,12 @@ export const sanitizeSettings = (patch) => {
       continue;
     }
 
+    if (key === 'spectrumBurstMs') {
+      const n = Number(value);
+      if (Number.isFinite(n)) next[key] = Math.max(0, Math.min(1000, Math.round(n)));
+      continue;
+    }
+
     if (key === 'spectrumUpdateMs') {
       const n = Number(value);
       if (Number.isFinite(n)) next[key] = Math.max(50, Math.min(2000, Math.round(n)));
@@ -268,8 +276,8 @@ export const sanitizeSettings = (patch) => {
     }
 
     if (key === 'spectrumPreset') {
-      // 历史存档里的 wide（旧预设 2）迁移到 legacy；'wide' 不再是可取值
-      const presetValue = value === 'wide' ? 'legacy' : value;
+      // 仅保留 legacy：历史存档里的 original/wide 统一迁移到 legacy
+      const presetValue = (value === 'wide' || value === 'original') ? 'legacy' : value;
       if (SPECTRUM_PRESET_VALUES.includes(presetValue)) next.spectrumPreset = presetValue;
       continue;
     }

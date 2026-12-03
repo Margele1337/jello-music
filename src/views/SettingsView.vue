@@ -1150,7 +1150,9 @@ onBeforeUnmount(() => {
           </template>
 
           <!-- 通用行渲染（账号分区先渲染自定义块，再继续渲染自己的 items） -->
-          <div v-for="item in visibleItems(section)" :key="item.key" class="setting-row-block">
+          <template v-for="item in visibleItems(section)" :key="item.key">
+            <div v-if="item.group" class="setting-subgroup">{{ item.group }}</div>
+            <div class="setting-row-block">
             <div class="setting-row">
               <div class="row-left">
                 <SvgIcon :name="item.icon" class="row-icon" />
@@ -1236,6 +1238,7 @@ onBeforeUnmount(() => {
               <pre v-if="updateNotes" class="update-notes">{{ updateNotes }}</pre>
             </div>
           </div>
+          </template>
         </div>
         <p v-if="section.description" class="group-desc">{{ section.description }}</p>
         <div v-if="hasSectionReset(section)" class="group-footer">
@@ -1532,10 +1535,25 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 设置行（方案一：去卡片框 + 细分割线 + 说明收进行内） ===== */
+.setting-subgroup {
+  margin: 18px 6px 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(254, 254, 254, 0.08);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 1.5px;
+  color: rgba(254, 254, 254, 0.45);
+}
+
+.setting-subgroup:first-child {
+  margin-top: 6px;
+}
+
 .setting-row-block {
   border-bottom: 1px solid rgba(254, 254, 254, 0.06);
 }
 
+.setting-row-block:has(+ .setting-subgroup),
 .setting-row-block:last-child {
   border-bottom: none;
 }

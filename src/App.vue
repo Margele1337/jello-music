@@ -262,6 +262,9 @@ watch(() => settings.spectrumPreset, (preset) => {
 watch(() => settings.spectrumAvDelayMs, (delayMs) => {
   updateSpectrumSettings({ spectrumAvDelayMs: delayMs });
 }, { immediate: true });
+watch(() => settings.spectrumBurstMs, (burstMs) => {
+  updateSpectrumSettings({ spectrumBurstMs: burstMs });
+}, { immediate: true });
 watch(() => player.currentSong?.hash, () => {
   if (settings.spectrum) refreshSpectrum();
 });

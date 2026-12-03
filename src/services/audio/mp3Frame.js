@@ -732,33 +732,57 @@ export const SIGMA_LEGACY_QUEUE_MAX = 4;
 
 export const createSigmaBurst = ({
   batchSeconds = SIGMA_LEGACY_BATCH_SECONDS,
-  batchMax = SIGMA_LEGACY_BATCH_MAX,
+  batchMax,
   queueMax = SIGMA_LEGACY_QUEUE_MAX,
   frameSeconds = SIGMA_LEGACY_FRAME_SECONDS
 } = {}) => {
+  const hasFixedBatchMax = Number.isFinite(batchMax);
+  const resolveBatchMax = (seconds) => (
+    hasFixedBatchMax
+      ? Math.max(1, Math.round(batchMax))
+      : Math.max(SIGMA_LEGACY_BATCH_MAX, Math.ceil(Math.max(0, seconds) / frameSeconds) + 2)
+  );
+  let targetBatchSeconds = Math.max(0, Number(batchSeconds) || 0);
+  let targetBatchMax = resolveBatchMax(targetBatchSeconds);
   const queue = [];
   const pending = [];
-  let accumulator = batchSeconds;
+  let accumulator = targetBatchSeconds;
+
+  const flushIfReady = () => {
+    if (!pending.length) return;
+    if (accumulator < targetBatchSeconds && pending.length < targetBatchMax) return;
+    for (const item of pending) {
+      queue.push(item);
+      while (queue.length > queueMax) queue.shift();
+    }
+    pending.length = 0;
+    accumulator = targetBatchSeconds > 0
+      ? Math.max(0, accumulator - targetBatchSeconds)
+      : 0;
+  };
 
   return {
     reset() {
       queue.length = 0;
       pending.length = 0;
-      accumulator = batchSeconds;
+      accumulator = targetBatchSeconds;
+    },
+
+    // 动态调整攒批间隔（秒）：缩小时若已攒够新阈值立即冲刷，放大时按比例放宽上限
+    setBatchSeconds(nextSeconds) {
+      const safe = Math.max(0, Number(nextSeconds) || 0);
+      if (safe === targetBatchSeconds) return;
+      targetBatchSeconds = safe;
+      targetBatchMax = resolveBatchMax(safe);
+      accumulator = Math.min(accumulator, targetBatchSeconds);
+      flushIfReady();
     },
 
     // 推入一帧电平；返回显示队列队首（队列为空返回 null）
     push(frame) {
       pending.push(frame);
       accumulator += frameSeconds;
-      if (accumulator >= batchSeconds || pending.length >= batchMax) {
-        for (const item of pending) {
-          queue.push(item);
-          while (queue.length > queueMax) queue.shift();
-        }
-        pending.length = 0;
-        accumulator = Math.max(0, accumulator - batchSeconds);
-      }
+      flushIfReady();
       return queue.length ? queue[0] : null;
     },
 

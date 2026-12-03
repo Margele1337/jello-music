@@ -95,6 +95,11 @@ test('tray menu validates sender on all IPC channels and avoids rebuilding cover
   assert.match(view, /const renderProgress = \(song\) =>/);
   assert.match(view, /renderProgress\(song\);/);
   assert.match(view, /coverEl\.dataset\.cover !== nextKey/);
+
+  const html = readRepoFile('electron/view/tray-menu.html');
+  assert.doesNotMatch(html, /#FF69B4/i);
+  assert.match(html, /justify-content:\s*center;/);
+  assert.match(html, /gap:\s*22px;/);
 });
 
 test('apiProxy device registration sets timeout, checks response.ok, and guards concurrent baseUrl', () => {

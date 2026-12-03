@@ -6,24 +6,24 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; script-src 'self' file:; style-src 'self' 'unsafe-inline' file:; img-src 'self' data: blob: https: http://*.kugou.com https://*.kugou.com; font-src 'self' file: data:; connect-src 'none'" />
     <title>Jello Music Tray Menu</title>
     <style>
-        /* 深色单主题：与 Sigma 面板/登录页同一设计语言（深底 + 粉色点缀） */
+        /* Sigma 极简黑白灰线风格：与主播放器及设置页保持同一设计语言 */
         :root {
             color-scheme: dark;
-            --card-bg: rgba(16, 17, 20, 0.97);
-            --card-border: rgba(255, 255, 255, 0.08);
-            --text-primary: #ece9f1;
-            --text-secondary: rgba(236, 233, 241, 0.55);
-            --text-muted: rgba(236, 233, 241, 0.35);
-            --track-bg: rgba(255, 255, 255, 0.12);
-            --btn-bg: rgba(255, 255, 255, 0.07);
-            --btn-bg-hover: rgba(255, 255, 255, 0.14);
-            --accent: #FF69B4;
-            --accent-soft: rgba(255, 105, 180, 0.14);
-            --accent-glow: rgba(255, 105, 180, 0.35);
-            --danger: #ff7b7b;
-            --danger-soft: rgba(255, 123, 123, 0.12);
-            --divider: rgba(255, 255, 255, 0.07);
-            --shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
+            --card-bg: rgba(14, 14, 16, 0.96);
+            --card-border: rgba(254, 254, 254, 0.10);
+            --text-primary: #fefefe;
+            --text-secondary: rgba(254, 254, 254, 0.54);
+            --text-muted: rgba(254, 254, 254, 0.36);
+            --track-bg: rgba(254, 254, 254, 0.12);
+            --track-fill: #fefefe;
+            --btn-bg-hover: rgba(254, 254, 254, 0.08);
+            --primary-bg: rgba(254, 254, 254, 0.10);
+            --primary-border: rgba(254, 254, 254, 0.16);
+            --icon-muted: rgba(254, 254, 254, 0.48);
+            --danger: #f39a9a;
+            --danger-hover: rgba(243, 154, 154, 0.10);
+            --divider: rgba(254, 254, 254, 0.07);
+            --shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
         }
 
         * {
@@ -56,7 +56,7 @@
             width: 100%;
             height: 100%;
             overflow: hidden;
-            border-radius: 14px;
+            border-radius: 8px;
             background: var(--card-bg);
             border: 1px solid var(--card-border);
             box-shadow: var(--shadow);
@@ -67,7 +67,7 @@
 
         /* ===== 歌曲区 ===== */
         .song-section {
-            padding: 11px 11px 7px;
+            padding: 12px 12px 9px;
             display: grid;
             grid-template-columns: 44px minmax(0, 1fr);
             gap: 10px;
@@ -77,10 +77,11 @@
         .cover {
             width: 44px;
             height: 44px;
-            border-radius: 10px;
+            border-radius: 4px;
             overflow: hidden;
-            background: var(--accent-soft);
-            color: var(--accent);
+            background: rgba(254, 254, 254, 0.04);
+            border: 1px solid rgba(254, 254, 254, 0.08);
+            color: var(--text-secondary);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -104,8 +105,9 @@
             max-width: 100%;
             margin: 0;
             font-size: 13px;
-            font-weight: 600;
+            font-weight: 500;
             line-height: 1.3;
+            color: var(--text-primary);
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -125,9 +127,9 @@
         }
 
         .progress-track {
-            margin-top: 6px;
-            height: 4px;
-            border-radius: 999px;
+            margin-top: 7px;
+            height: 3px;
+            border-radius: 1px;
             background: var(--track-bg);
             overflow: hidden;
         }
@@ -136,7 +138,7 @@
             height: 100%;
             width: 0;
             border-radius: inherit;
-            background: var(--accent);
+            background: var(--track-fill);
             transition: width 0.18s ease;
         }
 
@@ -145,46 +147,54 @@
             display: flex;
             justify-content: space-between;
             font-size: 10px;
+            font-variant-numeric: tabular-nums;
             color: var(--text-muted);
         }
 
         /* ===== 播放控制 ===== */
         .control-row {
-            padding: 2px 11px 9px;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
-        }
-
-        .control-btn {
-            height: 36px;
-            border-radius: 10px;
-            background: var(--btn-bg);
-            color: var(--text-primary);
+            padding: 2px 12px 10px;
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: background-color 0.15s ease, transform 0.15s ease;
+            gap: 22px;
+        }
+
+        .control-btn {
+            width: 30px;
+            height: 26px;
+            border-radius: 4px;
+            background: transparent;
+            border: 1px solid transparent;
+            color: rgba(254, 254, 254, 0.62);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
         }
 
         .control-btn:hover {
             background: var(--btn-bg-hover);
-            transform: translateY(-1px);
+            color: var(--text-primary);
         }
 
         .control-btn.primary {
-            background: var(--accent);
-            color: #ffffff;
-            box-shadow: 0 6px 18px var(--accent-glow);
+            width: 34px;
+            height: 28px;
+            background: var(--primary-bg);
+            border-color: var(--primary-border);
+            color: var(--text-primary);
         }
 
         .control-btn.primary:hover {
-            filter: brightness(1.06);
+            background: rgba(254, 254, 254, 0.18);
+            border-color: rgba(254, 254, 254, 0.24);
+            color: var(--text-primary);
         }
 
         .divider {
             height: 1px;
-            margin: 0 11px;
+            margin: 0 12px;
             background: var(--divider);
             flex-shrink: 0;
         }
@@ -193,7 +203,7 @@
         .action-list {
             flex: 1;
             overflow-y: auto;
-            padding: 5px 6px 6px;
+            padding: 5px 8px 6px;
         }
 
         .action-list::-webkit-scrollbar {
@@ -202,64 +212,70 @@
 
         .action-item {
             width: 100%;
-            height: 34px;
-            border-radius: 9px;
-            padding: 0 7px;
+            height: 32px;
+            border-radius: 4px;
+            padding: 0 8px;
             display: grid;
-            grid-template-columns: 24px minmax(0, 1fr);
-            gap: 9px;
+            grid-template-columns: 18px minmax(0, 1fr);
+            gap: 10px;
             align-items: center;
-            transition: background-color 0.14s ease;
+            color: rgba(254, 254, 254, 0.84);
+            transition: background-color 0.12s ease, color 0.12s ease;
             text-align: left;
         }
 
         .action-item:hover {
-            background: rgba(255, 255, 255, 0.06);
+            background: rgba(254, 254, 254, 0.06);
+            color: var(--text-primary);
+        }
+
+        .action-item:hover .action-icon {
+            color: var(--text-primary);
         }
 
         .action-item.danger {
+            margin-top: 2px;
             color: var(--danger);
         }
 
         .action-item.danger .action-icon {
-            background: var(--danger-soft);
             color: var(--danger);
         }
 
         .action-item.danger:hover {
-            background: var(--danger-soft);
+            background: var(--danger-hover);
+            color: var(--danger);
         }
 
         .action-icon {
-            width: 24px;
-            height: 24px;
-            border-radius: 7px;
-            background: var(--accent-soft);
-            color: var(--accent);
+            width: 18px;
+            height: 18px;
+            color: var(--icon-muted);
             display: flex;
             align-items: center;
             justify-content: center;
+            transition: color 0.12s ease;
         }
 
         .action-label {
             font-size: 12px;
-            font-weight: 500;
+            font-weight: 400;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
         .icon {
-            width: 14px;
-            height: 14px;
+            width: 15px;
+            height: 15px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
         }
 
         .control-btn .icon {
-            width: 17px;
-            height: 17px;
+            width: 14px;
+            height: 14px;
         }
 
         .icon svg {

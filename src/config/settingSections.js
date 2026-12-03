@@ -113,28 +113,55 @@ export const buildSettingSections = ({
     items: [
       {
         key: 'spectrum',
+        group: '窗口与交互',
         control: 'toggle',
         icon: 'waveform',
         label: '桌面音频频谱',
-        description: '独立置顶频谱窗口：114 条频谱条形与频谱信息卡（封面、歌名）。'
+        description: '开启置顶透明频谱窗口（114 条竖条与左下角歌曲信息卡）。'
       },
       {
-        key: 'spectrumPreset',
+        key: 'spectrumLocked',
         control: 'seg',
-        icon: 'waveform',
-        label: '预设样式',
-        description: '预设 1（legacy，默认）＝ 实时采集、每 250ms 台阶式推进、原始幅度，观感同 legacy 应用（信息卡低音脉冲为附加项）。预设 2（原版）＝ 自解码整曲、18 帧队列与音频锁相均匀推进、幅度响度归一。切到预设 1 立即生效；切到预设 2 下一首生效。',
+        icon: 'lock',
+        label: '窗口锁定',
+        description: '解锁后可拖动调整位置，双击任意处重新锁定。',
         options: [
-          { value: 'legacy', displayText: '预设 1（legacy 复刻）' },
-          { value: 'original', displayText: '预设 2（原版）' }
+          { value: true, displayText: '锁定（穿透）' },
+          { value: false, displayText: '解锁（拖动）' }
         ]
       },
       {
+        key: 'spectrumMouseFade',
+        control: 'toggle',
+        icon: 'desktop',
+        label: '鼠标靠近透明',
+        description: '光标移近时圆形区域自动渐隐，避免遮挡桌面内容。'
+      },
+      {
+        key: 'spectrumMouseFadeRadius',
+        visible: () => !!settings.spectrumMouseFade,
+        control: 'slider',
+        icon: 'desktop',
+        label: '渐隐范围',
+        slider: { min: 80, max: 600, step: 10 },
+        format: (value) => `${Math.round(value)}px`
+      },
+      {
+        key: 'spectrumResetPosition',
+        control: 'action',
+        icon: 'refresh',
+        label: '窗口位置',
+        customText: '重置位置',
+        action: () => window.jello?.spectrum?.resetPosition?.(),
+        description: '回到屏幕左下角默认位置。'
+      },
+      {
         key: 'spectrumScale',
+        group: '条形与节奏',
         control: 'slider',
         icon: 'chart',
         label: '频谱幅度',
-        description: '条形高度整体倍率，1.00x 即原版映射（√幅度 ÷ 12 − 5）。',
+        description: '竖条高度倍率（默认 1.00x）。',
         slider: { min: 0.5, max: 3, step: 0.05 },
         format: (value) => `${value.toFixed(2)}x`
       },
@@ -143,18 +170,25 @@ export const buildSettingSections = ({
         control: 'slider',
         icon: 'waveform',
         label: '条形透明度',
-        description: '只作用于竖状条形（含条内封面叠加），频谱信息不受影响。',
+        description: '仅作用于竖状条形与条内封面叠加。',
         slider: { min: 0.1, max: 1, step: 0.05 },
         format: (value) => `${Math.round(value * 100)}%`
+      },
+      {
+        key: 'spectrumBurstMs',
+        control: 'slider',
+        icon: 'clock',
+        label: '攒批推进间隔',
+        description: '台阶跃迁攒帧周期（默认 250ms；0ms 为逐帧推进）。',
+        slider: { min: 0, max: 1000, step: 10 },
+        format: (value) => `${Math.round(value)}ms`
       },
       {
         key: 'spectrumSigmaSmoothing',
         control: 'slider',
         icon: 'sliders',
         label: '平滑系数',
-        description: () => (settings.spectrumPreset === 'legacy'
-          ? 'legacy 式：alpha = 1 − exp(−帧间隔/τ)，τ = 1/(系数×60)；0.335 即 legacy 原值。'
-          : '原版公式 alpha = 系数 × 60/渲染帧率，0.335 即原版值。'),
+        description: '条形回落与跟随平滑度（默认 0.335）。',
         slider: { min: 0.05, max: 1, step: 0.005 },
         format: (value) => value.toFixed(3)
       },
@@ -163,72 +197,37 @@ export const buildSettingSections = ({
         control: 'slider',
         icon: 'clock',
         label: '音画差补偿',
-        description: () => (settings.spectrumPreset === 'legacy'
-          ? '该值即预读播放器的领先量（默认 590 = legacy 原值）；调大频谱更提前，调小延后。'
-          : '默认 590 即实机标定的原版相位（实测：频谱约提前可听 57ms）；调大让频谱更提前，调小让频谱延后。'),
+        description: '调整频谱与声音的前后相位（默认 590ms；调大更提前）。',
         slider: { min: 0, max: 2000, step: 10 },
         format: (value) => `${Math.round(value)}ms`
       },
       {
         key: 'spectrumInfoVisible',
+        group: '歌曲信息卡',
         control: 'toggle',
         icon: 'info',
-        label: '频谱信息显示',
-        description: '封面、歌名信息卡与四周柔边；关闭后仅保留频谱条形。'
+        label: '显示歌曲信息卡',
+        description: '左下角封面、歌名与四周柔边；关闭后仅保留频谱条。'
       },
       {
         key: 'spectrumInfoScale',
+        visible: () => !!settings.spectrumInfoVisible,
         control: 'slider',
         icon: 'image',
-        label: '频谱信息大小',
-        description: '信息卡倍率，1.00x 即原版固定像素大小（封面 100px）。',
+        label: '信息卡大小',
+        description: '封面与歌名卡片缩放倍率（默认 1.00x）。',
         slider: { min: 0.5, max: 2, step: 0.05 },
         format: (value) => `${value.toFixed(2)}x`
       },
       {
         key: 'spectrumInfoOpacity',
+        visible: () => !!settings.spectrumInfoVisible,
         control: 'slider',
         icon: 'image',
-        label: '频谱信息透明度',
-        description: '封面、歌名信息卡与四周柔边的不透明度，100% 即原版。',
+        label: '信息卡透明度',
+        description: '封面、歌名与四周柔边的不透明度。',
         slider: { min: 0.1, max: 1, step: 0.05 },
         format: (value) => `${Math.round(value * 100)}%`
-      },
-      {
-        key: 'spectrumMouseFade',
-        control: 'toggle',
-        icon: 'desktop',
-        label: '鼠标靠近透明',
-        description: '光标附近的条形与信息卡以圆形区域渐隐（半径随靠近逐渐扩大），方便看清被频谱挡住的桌面内容。'
-      },
-      {
-        key: 'spectrumMouseFadeRadius',
-        control: 'slider',
-        icon: 'desktop',
-        label: '渐隐范围',
-        description: '鼠标靠近透明的圆形半径，越大让出的视野越多。',
-        slider: { min: 80, max: 600, step: 10 },
-        format: (value) => `${Math.round(value)}px`
-      },
-      {
-        key: 'spectrumLocked',
-        control: 'seg',
-        icon: 'lock',
-        label: '频谱锁定模式',
-        description: '解锁后频谱铺满整屏用于拖动定位，双击任意处即可重新锁定。',
-        options: [
-          { value: true, displayText: '锁定（穿透鼠标）' },
-          { value: false, displayText: '解锁（可拖动位置）' }
-        ]
-      },
-      {
-        key: 'spectrumResetPosition',
-        control: 'action',
-        icon: 'refresh',
-        label: '重置频谱位置',
-        customText: '重置',
-        action: () => window.jello?.spectrum?.resetPosition?.(),
-        description: '清除手动拖动过的位置，频谱窗口回到屏幕左下角默认锚点。'
       }
     ]
   },

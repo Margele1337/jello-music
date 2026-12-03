@@ -53,11 +53,11 @@ test('sanitize rejects unknown quality and data source values', () => {
     dataSource: 'official'
   });
   assert.deepEqual(sanitizeSettings({ quality: 'high' }), { quality: 'high' });
-  assert.deepEqual(sanitizeSettings({ spectrumPreset: 'original' }), { spectrumPreset: 'original' });
+  assert.deepEqual(sanitizeSettings({ spectrumPreset: 'original' }), { spectrumPreset: 'legacy' });
   assert.deepEqual(sanitizeSettings({ spectrumPreset: 'legacy' }), { spectrumPreset: 'legacy' });
-  // 历史存档里的 wide（旧预设 2）迁移到 legacy
+  // 历史存档里的 wide/original 均迁移到 legacy
   assert.deepEqual(sanitizeSettings({ spectrumPreset: 'wide' }), { spectrumPreset: 'legacy' });
-  // 预设 1 现为 legacy（默认），预设 2 为 original
+  // 预设样式仅保留 legacy
   assert.equal(SETTING_DEFAULTS.spectrumPreset, 'legacy');
   // 歌曲信息透明度：夹在 [0.1, 1]，非法值丢弃
   assert.deepEqual(sanitizeSettings({ spectrumInfoOpacity: 0.4 }), { spectrumInfoOpacity: 0.4 });
@@ -86,6 +86,12 @@ test('sanitize rejects unknown quality and data source values', () => {
   assert.deepEqual(sanitizeSettings({ spectrumMouseFadeRadius: 9999 }), { spectrumMouseFadeRadius: 600 });
   assert.deepEqual(sanitizeSettings({ spectrumMouseFadeRadius: 'x' }), {});
   assert.equal(SETTING_DEFAULTS.spectrumMouseFadeRadius, 260);
+  // 攒批推进间隔：夹在 [0, 1000] 并取整，默认 250ms
+  assert.deepEqual(sanitizeSettings({ spectrumBurstMs: 120.4 }), { spectrumBurstMs: 120 });
+  assert.deepEqual(sanitizeSettings({ spectrumBurstMs: -5 }), { spectrumBurstMs: 0 });
+  assert.deepEqual(sanitizeSettings({ spectrumBurstMs: 5000 }), { spectrumBurstMs: 1000 });
+  assert.deepEqual(sanitizeSettings({ spectrumBurstMs: 'x' }), {});
+  assert.equal(SETTING_DEFAULTS.spectrumBurstMs, 250);
 });
 
 test('quality ladder covers all seven tiers from low to high', () => {

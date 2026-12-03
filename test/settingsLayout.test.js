@@ -40,3 +40,12 @@ test('SigmaMusicPlayer preserves bottom bar, cover, and spectrum toggle while hi
   const queueList = readRepoFile('src/components/sigma/SigmaQueueList.vue');
   assert.match(queueList, /<teleport to="body">/);
 });
+
+test('Spectrum settings remove 预设样式 and organize items into clear subgroups', () => {
+  const sections = readRepoFile('src/config/settingSections.js');
+  assert.doesNotMatch(sections, /key:\s*'spectrumPreset'/);
+  assert.doesNotMatch(sections, /预设样式/);
+  assert.match(sections, /group:\s*'窗口与交互'/);
+  assert.match(sections, /group:\s*'条形与节奏'/);
+  assert.match(sections, /group:\s*'歌曲信息卡'/);
+});

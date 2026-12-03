@@ -96,9 +96,8 @@ let lookaheadSourceNode = null;
 let lookaheadTapGainNode = null;
 let starting = null;
 let enabled = false;
-// 频谱预设（legacy/original）：legacy 的 tap 链路状态即时生效；original 的
-// decode 对象下一首生效；切到 legacy 立即停用自解码并改变 tap 链路的队列模型
-let decodePreset = 'original';
+// 频谱预设：当前仅保留 legacy（实时 tap + 250ms 攒批推进 4 帧队首）
+let decodePreset = 'legacy';
 let sourceBound = false;
 let audioListeners = [];
 let tapAudio = null;                              // 预读事件监听挂在哪个元素上（stop 时摘除用）
@@ -1124,6 +1123,10 @@ export const updateSpectrumSettings = (settings = {}) => {
     }
   }
   if (Number.isFinite(settings.spectrumSigmaSmoothing)) spectrumSmoothing = settings.spectrumSigmaSmoothing;
+  if (Number.isFinite(settings.spectrumBurstMs)) {
+    const burstMs = Math.max(0, Math.min(1000, Math.round(settings.spectrumBurstMs)));
+    sigmaBurst.setBatchSeconds(burstMs / 1000);
+  }
   if (Number.isFinite(settings.spectrumAvDelayMs)) {
     // 音画差补偿（0..2000ms，默认 590 = 零用户微调）：
     // - tap 回退链路 = 原版净领先（≈15ms）+ 实测残差 23ms + 用户微调 + 4 深队列的 3 帧补偿；

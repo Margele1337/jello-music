@@ -59,3 +59,21 @@ test('reset re-arms the burst and empties the queue', () => {
   const first = new Float32Array([42]);
   assert.equal(burst.push(first), first, 'reset 后首帧立即形成第一批（开局预热）');
 });
+
+test('setBatchSeconds scales batch window up to 500ms+ and flushes on 0ms', () => {
+  const burst = createSigmaBurst();
+  burst.push(new Float32Array([1])); // 预热首帧（queue = [1]）
+  burst.setBatchSeconds(0.5);        // 放大到 500ms（约 19 帧）
+  for (let i = 2; i <= 15; i += 1) {
+    // 超过默认 12 帧后仍应继续攒批，不被硬编码 batchMax=12 提前冲刷
+    const head = burst.push(new Float32Array([i]));
+    assert.equal(head[0], 1, `500ms 模式下第 ${i} 帧不应提前冲刷`);
+  }
+  // 调到 0ms 时应立即冲刷已攒帧，此后逐帧推进
+  burst.setBatchSeconds(0);
+  assert.ok(burst.peek()[0] > 1, '降至 0ms 时应立即冲刷队列');
+  for (let i = 100; i <= 104; i += 1) {
+    burst.push(new Float32Array([i]));
+  }
+  assert.equal(burst.peek()[0], 101, '0ms 下 4 深队列按单帧推进');
+});
