@@ -222,3 +222,34 @@ export const clampHudPosition = (area, size, position) => {
   );
   return { x: Math.round(x), y: Math.round(bottom - size.height) };
 };
+
+// ===== 模糊封面条去黑边（clamp-to-edge）=====
+// Canvas 的 ctx.filter = 'blur(15px)' 会把画布外的透明黑 (0,0,0,0) 卷进边缘；
+// 频谱条再取底部 20% 切片 (0.75h..0.95h) 铺满全窗时，左右与底边的低 alpha
+// 衰减相乘，会在频谱两侧形成弧形暗带。外扩 4σ = 60px 并延展边界像素，
+// 在模糊后再裁回原区域，确保四边像素 alpha 与亮度不被画布外透明区拉暗。
+export const COVER_BLUR_RADIUS = 15;
+export const COVER_BLUR_PADDING = COVER_BLUR_RADIUS * 4;
+
+export const drawEdgeClampedImage = (ctx, image, width, height, pad = COVER_BLUR_PADDING) => {
+  const nw = image?.naturalWidth || image?.width || 0;
+  const nh = image?.naturalHeight || image?.height || 0;
+  if (!(nw > 0) || !(nh > 0) || !(width > 0) || !(height > 0)) return false;
+  const p = Math.max(0, Math.round(pad));
+  const prevSmoothing = ctx.imageSmoothingEnabled;
+  if (p > 0) {
+    // 延展边与四角关闭插值，避免线性采样跨出源图边界引入半透黑边
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, 0, 0, 1, 1, 0, 0, p, p);
+    ctx.drawImage(image, nw - 1, 0, 1, 1, p + width, 0, p, p);
+    ctx.drawImage(image, 0, nh - 1, 1, 1, 0, p + height, p, p);
+    ctx.drawImage(image, nw - 1, nh - 1, 1, 1, p + width, p + height, p, p);
+    ctx.drawImage(image, 0, 0, nw, 1, p, 0, width, p);
+    ctx.drawImage(image, 0, nh - 1, nw, 1, p, p + height, width, p);
+    ctx.drawImage(image, 0, 0, 1, nh, 0, p, p, height);
+    ctx.drawImage(image, nw - 1, 0, 1, nh, p + width, p, p, height);
+    ctx.imageSmoothingEnabled = prevSmoothing !== false;
+  }
+  ctx.drawImage(image, 0, 0, nw, nh, p, p, width, height);
+  return true;
+};

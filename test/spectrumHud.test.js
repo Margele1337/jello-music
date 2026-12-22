@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  COVER_BLUR_PADDING,
+  COVER_BLUR_RADIUS,
   DEFAULT_SMOOTHING_COEFFICIENT,
   INFO_BASE,
   TINT_CORNER_FACTOR,
@@ -14,6 +16,7 @@ import {
   TINT_TEXTURE_TEXELS,
   clampHudPosition,
   clampInfoScale,
+  drawEdgeClampedImage,
   hudAnchorPosition,
   hudOffsetFromAnchor,
   hudPositionFromOffset,
@@ -346,4 +349,34 @@ test('App.vue 监听并同步 spectrumAvDelayMs 到频谱管线', () => {
   const appSource = readFileSync(fileURLToPath(new URL('../src/App.vue', import.meta.url)), 'utf8');
   assert.ok(appSource.includes('settings.spectrumAvDelayMs'), 'App.vue 应监听 settings.spectrumAvDelayMs');
   assert.ok(appSource.includes('spectrumAvDelayMs: delayMs'), '应调用 updateSpectrumSettings 同步音画差补偿');
+});
+
+test('drawEdgeClampedImage 在四边与四角外扩延展像素，避免模糊黑边', () => {
+  assert.equal(COVER_BLUR_RADIUS, 15);
+  assert.equal(COVER_BLUR_PADDING, 60);
+  const calls = [];
+  const ctx = {
+    imageSmoothingEnabled: true,
+    drawImage: (...args) => calls.push({ smoothing: ctx.imageSmoothingEnabled, args })
+  };
+  const ok = drawEdgeClampedImage(ctx, { naturalWidth: 480, naturalHeight: 320 }, 400, 267, 60);
+  assert.equal(ok, true);
+  // 4 角 + 4 边 + 1 主图
+  assert.equal(calls.length, 9);
+  for (let i = 0; i < 8; i += 1) {
+    assert.equal(calls[i].smoothing, false, `延展绘制 #${i} 应关闭插值`);
+  }
+  const main = calls[8];
+  assert.equal(main.smoothing, true, '主图绘制应恢复插值');
+  assert.deepEqual(main.args.slice(1), [0, 0, 480, 320, 60, 60, 400, 267]);
+  assert.deepEqual(calls[0].args.slice(1), [0, 0, 1, 1, 0, 0, 60, 60]);
+  assert.deepEqual(calls[3].args.slice(1), [479, 319, 1, 1, 460, 327, 60, 60]);
+  assert.equal(drawEdgeClampedImage(ctx, { naturalWidth: 0, naturalHeight: 320 }, 400, 267), false);
+});
+
+test('SpectrumHudView 模糊封面先外扩再裁切，防止两侧弧形暗带', () => {
+  const view = readFileSync(fileURLToPath(new URL('../src/views/SpectrumHudView.vue', import.meta.url)), 'utf8');
+  assert.ok(view.includes('drawEdgeClampedImage('), '应调用 drawEdgeClampedImage 延展边界');
+  assert.ok(view.includes('COVER_BLUR_PADDING'), '应按模糊半径外扩画布');
+  assert.ok(view.includes('ctx.drawImage(blurred, pad, pad, width, height, 0, 0, width, height)'), '应裁回中心原区域');
 });

@@ -35,9 +35,12 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/600.css';
 import {
+  COVER_BLUR_PADDING,
+  COVER_BLUR_RADIUS,
   DEFAULT_SMOOTHING_COEFFICIENT,
   INFO_BASE,
   clampInfoScale,
+  drawEdgeClampedImage,
   infoLayout,
   legacySmoothingAlpha,
   smoothingAlpha,
@@ -204,14 +207,31 @@ const loadCover = (url) => {
     if (token !== coverLoadToken) return;
     coverImage = image;
     try {
-      const canvas = document.createElement('canvas');
       const width = 400;
       const height = Math.max(1, Math.round((width * image.naturalHeight) / image.naturalWidth));
+      const pad = COVER_BLUR_PADDING;
+      const padded = document.createElement('canvas');
+      padded.width = width + pad * 2;
+      padded.height = height + pad * 2;
+      const paddedCtx = padded.getContext('2d');
+      if (!drawEdgeClampedImage(paddedCtx, image, width, height, pad)) {
+        blurredCover = null;
+        blurredCoverStrip = null;
+        return;
+      }
+
+      const blurred = document.createElement('canvas');
+      blurred.width = padded.width;
+      blurred.height = padded.height;
+      const blurredCtx = blurred.getContext('2d');
+      blurredCtx.filter = `blur(${COVER_BLUR_RADIUS}px)`;
+      blurredCtx.drawImage(padded, 0, 0);
+
+      const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext('2d');
-      ctx.filter = 'blur(15px)';
-      ctx.drawImage(image, 0, 0, width, height);
+      ctx.drawImage(blurred, pad, pad, width, height, 0, 0, width, height);
       blurredCover = canvas;
 
       const stripHeight = Math.max(1, Math.round(height * 0.2));
