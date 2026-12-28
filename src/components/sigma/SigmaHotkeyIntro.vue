@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
 }
 
 .shi-title {
-  font-family: 'SigmaVariable', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 36px;
   line-height: 42px;
   color: #fefefe;
@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
 }
 
 .shi-sub {
-  font-family: 'SigmaLight', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 15px;
   color: rgba(254, 254, 254, 0.55);
   margin-top: -8px;
@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
   right: 0;
   top: 10px;
   text-align: center;
-  font-family: 'SigmaLight', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 15px;
   line-height: 18px;
   color: rgba(1, 1, 1, 0.4);
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
 }
 
 .shi-key.is-rshift .shi-label {
-  font-family: 'SigmaVariable', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 16px;
   color: rgba(1, 1, 1, 0.78);
 }
@@ -244,7 +244,7 @@ onBeforeUnmount(() => {
   align-items: center;
   background: #ff69b4;
   color: #fff;
-  font-family: 'SigmaLight', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 13px;
   line-height: 1;
   padding: 7px 12px;

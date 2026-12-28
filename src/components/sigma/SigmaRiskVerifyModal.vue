@@ -83,7 +83,7 @@ const onSubmitSms = () => {
   border: 1px solid rgba(254, 254, 254, 0.14);
   border-radius: 14px;
   background: #17121d;
-  font-family: 'SigmaLight', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--jello-font-ui);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
 }
 

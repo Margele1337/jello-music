@@ -835,7 +835,7 @@ body,
   align-items: center;
   cursor: inherit;
   font-weight: bold;
-  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--jello-font-ui);
   position: fixed;
   inset: 0;
   box-sizing: border-box;

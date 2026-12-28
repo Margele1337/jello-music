@@ -16,7 +16,7 @@ globalThis.window = {
   }
 };
 
-const { getDailyRecommend } = await import('../src/services/api/library.js');
+const { getDailyRecommend, isVipPayloadActive } = await import('../src/services/api/library.js');
 
 const makeSongs = (prefix, count, offset = 0) => Array.from({ length: count }, (_, i) => ({
   hash: `${prefix}${offset + i}`,
@@ -25,67 +25,125 @@ const makeSongs = (prefix, count, offset = 0) => Array.from({ length: count }, (
   time_length: 200
 }));
 
-const dailyPayload = (songs) => ({ status: 1, data: { song_list: songs } });
+const songListPayload = (songs) => ({ status: 1, data: { song_list: songs } });
 
-test('getDailyRecommend pages to 60 unique songs when the server honors paging', async () => {
+test('isVipPayloadActive recognizes main-site and concept busi_vip flags', () => {
+  assert.equal(isVipPayloadActive({ status: 1, data: { is_vip: 1 } }), true);
+  assert.equal(isVipPayloadActive({ status: 1, data: { vip_type: 6 } }), true);
+  assert.equal(isVipPayloadActive({
+    status: 1,
+    data: { is_vip: 0, vip_type: 0, busi_vip: [{ product_type: 'svip', is_vip: 1, is_paid_vip: 0 }] }
+  }), true);
+  assert.equal(isVipPayloadActive({
+    status: 1,
+    data: { is_vip: 0, vip_type: 0, busi_vip: [{ product_type: 'svip', is_vip: 0 }] }
+  }), false);
+  assert.equal(isVipPayloadActive({ status: 1, data: null }), false);
+});
+
+test('VIP user gets real 60 songs from /everyday/recommend + /everyday/more without /top/card', async () => {
   requests.length = 0;
   handler = async (request) => {
-    const page = request?.data?.page;
-    if (page === 1) return dailyPayload(makeSongs('A', 40));
-    if (page === 2) return dailyPayload([...makeSongs('B', 20), ...makeSongs('A', 5)]);
-    return dailyPayload(makeSongs('C', 20));
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/user/vip/detail') {
+      return { status: 1, data: { is_vip: 0, busi_vip: [{ product_type: 'svip', is_vip: 1 }] } };
+    }
+    if (request.path === '/everyday/more') return songListPayload(makeSongs('M', 30));
+    throw new Error(`unexpected ${request.path}`);
   };
 
-  const songs = await getDailyRecommend();
+  const songs = await getDailyRecommend({ checkVip: true });
   assert.equal(songs.length, 60);
   assert.equal(new Set(songs.map((song) => song.hash)).size, 60);
-  assert.equal(requests.length, 2);
-  assert.deepEqual(requests.map((request) => request.data), [
-    { pagesize: 60, page: 1 },
-    { pagesize: 60, page: 2 }
-  ]);
+  assert.deepEqual(requests.map((r) => r.path), ['/everyday/recommend', '/user/vip/detail', '/everyday/more']);
 });
 
-test('getDailyRecommend stops when the server ignores paging (no new hashes)', async () => {
-  requests.length = 0;
-  const fixed = makeSongs('S', 30);
-  handler = async () => dailyPayload(fixed);
-
-  const songs = await getDailyRecommend();
-  assert.equal(songs.length, 30);
-  assert.equal(requests.length, 2); // 第 2 页无新增即停
-});
-
-test('getDailyRecommend respects the 4-page hard cap and truncates to 60', async () => {
-  requests.length = 0;
-  handler = async (request) => dailyPayload(makeSongs('P', 16, (request.data.page - 1) * 16));
-
-  const songs = await getDailyRecommend();
-  assert.equal(requests.length, 4);
-  assert.equal(songs.length, 60);
-});
-
-test('getDailyRecommend stops on empty page and keeps earlier results', async () => {
-  requests.length = 0;
-  handler = async (request) => (
-    request?.data?.page === 1 ? dailyPayload(makeSongs('A', 20)) : dailyPayload([])
-  );
-
-  const songs = await getDailyRecommend();
-  assert.equal(songs.length, 20);
-  assert.equal(requests.length, 2);
-});
-
-test('getDailyRecommend falls back to the single plain request when all pages fail', async () => {
+test('VIP /everyday/more deduplicates overlaps without mixing in guess-you-like', async () => {
   requests.length = 0;
   handler = async (request) => {
-    if (request?.data) throw new Error('boom');
-    return dailyPayload(makeSongs('F', 10));
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/user/vip/detail') return { status: 1, data: { is_vip: 1 } };
+    if (request.path === '/everyday/more') return { status: 1, data: { list: [...makeSongs('R', 2), ...makeSongs('M', 28)] } };
+    throw new Error(`unexpected ${request.path}`);
   };
 
-  const songs = await getDailyRecommend();
-  assert.equal(songs.length, 10);
-  assert.equal(requests.length, 2); // 分页 1 次失败 + 兜底 1 次
-  assert.equal(requests[1].data, undefined);
-  assert.equal(requests[1].path, '/everyday/recommend');
+  const songs = await getDailyRecommend({ checkVip: true });
+  assert.equal(songs.length, 58);
+  assert.equal(requests.some((r) => r.path === '/top/card'), false);
+});
+
+test('regular non-VIP user gets 30 daily songs plus guess-you-like and skips /everyday/more', async () => {
+  requests.length = 0;
+  handler = async (request) => {
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/user/vip/detail') return { status: 1, data: { is_vip: 0, vip_type: 0, busi_vip: [] } };
+    if (request.path === '/top/card') return songListPayload([...makeSongs('R', 3), ...makeSongs('G', 35)]);
+    throw new Error(`unexpected ${request.path}`);
+  };
+
+  const songs = await getDailyRecommend({ checkVip: true });
+  assert.equal(songs.length, 60);
+  assert.equal(songs.slice(0, 30).every((s) => s.hash.startsWith('R')), true);
+  assert.equal(songs.slice(30).every((s) => s.hash.startsWith('G')), true);
+  assert.deepEqual(requests.map((r) => r.path), ['/everyday/recommend', '/user/vip/detail', '/top/card']);
+});
+
+test('guest skips /user/vip/detail and /everyday/more and appends guess-you-like', async () => {
+  requests.length = 0;
+  handler = async (request) => {
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/top/card') return songListPayload(makeSongs('G', 20));
+    throw new Error(`unexpected ${request.path}`);
+  };
+
+  const songs = await getDailyRecommend({ checkVip: false });
+  assert.equal(songs.length, 50);
+  assert.deepEqual(requests.map((r) => r.path), ['/everyday/recommend', '/top/card']);
+});
+
+test('VIP falls back to guess-you-like when /everyday/more fails or returns empty', async () => {
+  requests.length = 0;
+  handler = async (request) => {
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/user/vip/detail') return { status: 1, data: { is_vip: 1 } };
+    if (request.path === '/everyday/more') throw new Error('more unavailable');
+    if (request.path === '/top/card') return songListPayload(makeSongs('G', 30));
+    throw new Error(`unexpected ${request.path}`);
+  };
+
+  const songs = await getDailyRecommend({ checkVip: true });
+  assert.equal(songs.length, 60);
+  assert.deepEqual(requests.map((r) => r.path), ['/everyday/recommend', '/user/vip/detail', '/everyday/more', '/top/card']);
+});
+
+test('uses fallbackVip when /user/vip/detail fails', async () => {
+  requests.length = 0;
+  handler = async (request) => {
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/user/vip/detail') throw new Error('network error');
+    if (request.path === '/everyday/more') return songListPayload(makeSongs('M', 30));
+    throw new Error(`unexpected ${request.path}`);
+  };
+
+  const songs = await getDailyRecommend({ checkVip: true, fallbackVip: true });
+  assert.equal(songs.length, 60);
+  assert.deepEqual(requests.map((r) => r.path), ['/everyday/recommend', '/user/vip/detail', '/everyday/more']);
+});
+
+test('keeps base 30 songs if guess-you-like fails, and throws if /everyday/recommend fails', async () => {
+  requests.length = 0;
+  handler = async (request) => {
+    if (request.path === '/everyday/recommend') return songListPayload(makeSongs('R', 30));
+    if (request.path === '/top/card') throw new Error('guess failed');
+    throw new Error(`unexpected ${request.path}`);
+  };
+
+  const songs = await getDailyRecommend({ checkVip: false });
+  assert.equal(songs.length, 30);
+
+  handler = async (request) => {
+    if (request.path === '/everyday/recommend') throw new Error('daily failed');
+    return { status: 1, data: { is_vip: 0 } };
+  };
+  await assert.rejects(() => getDailyRecommend({ checkVip: true }), /daily failed/);
 });

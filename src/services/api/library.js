@@ -66,45 +66,96 @@ export const getPlaylistTracks = async (playlist, { page = 1, pagesize = 300 } =
   return normalizeSongList(list);
 };
 
-// 每日推荐分页拉满 60 首：上游侧车模块只发固定 POST 体（sidecar-entry.cjs 在
-// require 层内存注入，透传 pagesize/page，不改子模块文件）。服务端不认分页参数时
-// 按 hash 去重无新增即停，硬上限 4 页；整段全部失败则回退旧的单次无参请求
-//（错误照常抛出给调用方）。
+// 每日推荐：基础 30 首来自 POST /everyday/recommend；
+// VIP 账号（含每日领取的概念版 VIP，经 /user/vip/detail 实时判定）额外调
+// POST /everyday/more 拉取真实追加 30 首；普通用户/游客保持原方案：30 首 + 猜你喜欢，
+// 按 hash 去重并封顶 60 首。
 const DAILY_TARGET_COUNT = 60;
-const DAILY_MAX_PAGES = 4;
 
-export const getDailyRecommend = async () => {
+const extractDailySongList = (payload) => {
+  const data = payload?.data;
+  if (Array.isArray(data?.song_list)) return normalizeSongList(data.song_list);
+  if (Array.isArray(data?.songs)) return normalizeSongList(data.songs);
+  if (Array.isArray(data?.list)) return normalizeSongList(data.list);
+  if (Array.isArray(data?.info)) return normalizeSongList(data.info);
+  if (Array.isArray(data)) return normalizeSongList(data);
+  return [];
+};
+
+const appendUniqueSongs = (collected, seen, songs, limit = DAILY_TARGET_COUNT) => {
+  for (const song of songs) {
+    if (collected.length >= limit) break;
+    if (!song?.hash || seen.has(song.hash)) continue;
+    seen.add(song.hash);
+    collected.push(song);
+  }
+  return collected;
+};
+
+export const isVipPayloadActive = (payload) => {
+  const data = payload?.data && typeof payload.data === 'object' ? payload.data : null;
+  if (!data) return false;
+  if (Number(data.is_vip) === 1 || Number(data.vip_type) > 0) return true;
+  const busiList = Array.isArray(data.busi_vip) ? data.busi_vip : [];
+  return busiList.some((item) => Number(item?.is_vip) === 1);
+};
+
+export const getDailyRecommend = async ({ checkVip = true, fallbackVip = false } = {}) => {
+  const basePromise = apiRequest({ method: 'POST', path: '/everyday/recommend' });
+  const vipPromise = checkVip
+    ? apiRequest({ method: 'GET', path: '/user/vip/detail' })
+    : null;
+
+  const [baseResult, vipResult] = await Promise.allSettled(
+    vipPromise ? [basePromise, vipPromise] : [basePromise]
+  );
+
+  if (baseResult.status !== 'fulfilled') {
+    throw baseResult.reason || new Error('获取每日推荐失败');
+  }
+  const basePayload = baseResult.value;
+  ensureOk(basePayload, '获取每日推荐失败');
+
   const collected = [];
   const seen = new Set();
+  appendUniqueSongs(collected, seen, extractDailySongList(basePayload), DAILY_TARGET_COUNT);
 
-  for (let page = 1; page <= DAILY_MAX_PAGES && collected.length < DAILY_TARGET_COUNT; page += 1) {
-    let list;
-    try {
-      const payload = await apiRequest({
-        method: 'POST',
-        path: '/everyday/recommend',
-        data: { pagesize: DAILY_TARGET_COUNT, page }
-      });
-      ensureOk(payload, '获取每日推荐失败');
-      list = normalizeSongList(payload?.data?.song_list);
-    } catch {
-      break;
-    }
-    if (!list.length) break;
-    const before = collected.length;
-    for (const song of list) {
-      if (!song?.hash || seen.has(song.hash)) continue;
-      seen.add(song.hash);
-      collected.push(song);
-    }
-    if (collected.length === before) break;
+  if (collected.length >= DAILY_TARGET_COUNT) {
+    return collected.slice(0, DAILY_TARGET_COUNT);
   }
 
-  if (collected.length) return collected.slice(0, DAILY_TARGET_COUNT);
+  let isVip = false;
+  if (checkVip) {
+    if (vipResult?.status === 'fulfilled' && !errorMessage(vipResult.value, '获取 VIP 状态失败')) {
+      isVip = isVipPayloadActive(vipResult.value);
+    } else {
+      isVip = !!fallbackVip;
+    }
+  }
 
-  const payload = await apiRequest({ method: 'POST', path: '/everyday/recommend' });
-  ensureOk(payload, '获取每日推荐失败');
-  return normalizeSongList(payload?.data?.song_list);
+  if (isVip) {
+    let moreSongs = [];
+    try {
+      const morePayload = await apiRequest({ method: 'POST', path: '/everyday/more' });
+      if (!errorMessage(morePayload, '获取每日推荐更多歌曲失败')) {
+        moreSongs = extractDailySongList(morePayload);
+      }
+    } catch {
+      moreSongs = [];
+    }
+    if (moreSongs.length) {
+      return appendUniqueSongs(collected, seen, moreSongs, DAILY_TARGET_COUNT);
+    }
+  }
+
+  try {
+    const guessSongs = await getGuessYouLike();
+    appendUniqueSongs(collected, seen, guessSongs, DAILY_TARGET_COUNT);
+  } catch {
+    // 猜你喜欢补充失败时保留已有每日推荐
+  }
+
+  return collected.slice(0, DAILY_TARGET_COUNT);
 };
 
 // 猜你喜欢（主页「私人专属好歌推荐」/top/card?card_id=1）。

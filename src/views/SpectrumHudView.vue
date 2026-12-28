@@ -795,7 +795,7 @@ html, body, #app { background: transparent !important; overflow: hidden; }
   position: absolute;
   top: 8px;
   left: 12px;
-  font-family: 'JetBrains Mono', Consolas, 'Microsoft YaHei', monospace;
+  font-family: 'JetBrains Mono', 'Noto Sans SC Variable', Consolas, 'Microsoft YaHei', monospace;
   font-size: 12px;
   color: rgba(254, 254, 254, 0.75);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
@@ -808,7 +808,7 @@ html, body, #app { background: transparent !important; overflow: hidden; }
   pointer-events: auto;
   cursor: pointer;
   padding: 3px 10px;
-  font-family: 'JetBrains Mono', Consolas, 'Microsoft YaHei', monospace;
+  font-family: 'JetBrains Mono', 'Noto Sans SC Variable', Consolas, 'Microsoft YaHei', monospace;
   font-size: 12px;
   color: #fefefe;
   background: rgba(0, 0, 0, 0.45);
@@ -858,7 +858,7 @@ html, body, #app { background: transparent !important; overflow: hidden; }
   position: absolute;
   left: calc(130px * var(--info-scale, 1));
   line-height: 1;
-  font-family: 'JetBrains Mono', Consolas, 'Microsoft YaHei', monospace;
+  font-family: 'JetBrains Mono', 'Noto Sans SC Variable', Consolas, 'Microsoft YaHei', monospace;
 }
 
 .spectrum-info .meta.solo {

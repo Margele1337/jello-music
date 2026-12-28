@@ -299,7 +299,7 @@ const onSelect = (item) => {
   border: none;
   background: transparent;
   color: rgba(254, 254, 254, 0.55);
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 13px;
   text-align: center;
   white-space: nowrap;

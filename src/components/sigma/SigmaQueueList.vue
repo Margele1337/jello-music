@@ -108,7 +108,7 @@ defineExpose({ toggle });
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
   z-index: 250;
-  font-family: 'SigmaLight', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--jello-font-ui);
 }
 
 .queue-header {

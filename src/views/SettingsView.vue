@@ -1328,7 +1328,7 @@ onBeforeUnmount(() => {
      直接透出并交互底层 SigmaMusicPlayer，双栏半透明底色也由底壳统一承接 */
   background: transparent;
   pointer-events: none;
-  font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-family: var(--jello-font-ui);
   color: #ece9f1;
   overflow: hidden;
   user-select: none;
@@ -1374,7 +1374,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 55px;
   top: 14px;
-  font-family: 'SigmaVariable', 'SigmaLight', sans-serif;
+  font-family: 'SigmaLogo', var(--jello-font-ui);
   font-weight: 200;
   font-size: 40px;
   line-height: 44px;
@@ -1386,7 +1386,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 135px;
   top: 42px;
-  font-family: 'SigmaVariable', 'SigmaLight', sans-serif;
+  font-family: 'SigmaLogo', var(--jello-font-ui);
   font-weight: 300;
   font-size: 20px;
   line-height: 22px;
@@ -1420,7 +1420,8 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   color: rgba(254, 254, 254, 0.55);
-  font-family: 'SigmaLight', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: var(--jello-font-ui);
+  font-weight: var(--jello-font-weight, 300);
   font-size: 13px;
   text-align: center;
   white-space: nowrap;

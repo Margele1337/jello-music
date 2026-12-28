@@ -1,5 +1,7 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/noto-sans-sc';
 import App from './App.vue';
 import router from './router/index.js';
 import './styles.css';

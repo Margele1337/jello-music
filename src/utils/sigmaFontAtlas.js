@@ -122,7 +122,7 @@ export const loadSigmaAtlas = (size, family = 'light') => {
 };
 
 // 图集中没有的字形（如中文）改用浏览器字体渲染，与改造前的观感一致
-const FALLBACK_STACK = "'SigmaLight', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif";
+const FALLBACK_STACK = "'Inter Variable', 'Noto Sans SC Variable', 'Microsoft YaHei', 'PingFang SC', sans-serif";
 
 const measureFallbackMetrics = (ctx, ch, size) => {
   ctx.save();

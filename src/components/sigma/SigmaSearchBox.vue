@@ -23,8 +23,9 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import artworkImg from '../../assets/sigma/music/artwork.png';
+import { useAuthStore } from '../../stores/auth.js';
 import {
   getDailyRecommend,
   getPlaylistTracks,
@@ -41,12 +42,14 @@ const props = defineProps({
 
 const emit = defineEmits(['open-playlist', 'search']);
 
+const auth = useAuthStore();
 const keyword = ref('');
 const cards = ref([]);
 const status = ref('');
 const resultsEl = ref(null);
 
 let requestToken = 0;
+let stopAuthReadyWatch = null;
 
 const cardStyle = (index) => ({
   left: `${[0, 183, 366][index % 3]}px`,
@@ -137,7 +140,10 @@ const loadDailyRecommend = async () => {
   status.value = '正在载入每日推荐…';
 
   try {
-    const songs = await getDailyRecommend();
+    const songs = await getDailyRecommend({
+      checkVip: auth.isAuthenticated,
+      fallbackVip: Number(auth.profile?.vip_type) > 0
+    });
     if (token !== requestToken) return;
     cards.value = songs.map(toSongCard);
     status.value = songs.length ? '' : '今天还没有推荐歌曲';
@@ -152,7 +158,25 @@ const clear = () => {
   status.value = '';
 };
 
-onMounted(loadDailyRecommend);
+onMounted(() => {
+  // 等待 auth.ready 后再请求：避免游客态误调 /user/vip/detail 触发过期提示，
+  // 同时保证 VIP 冷启动首帧就能拿到真实的 60 首每日推荐
+  if (auth.ready) {
+    void loadDailyRecommend();
+    return;
+  }
+  stopAuthReadyWatch = watch(() => auth.ready, (ready) => {
+    if (!ready) return;
+    stopAuthReadyWatch?.();
+    stopAuthReadyWatch = null;
+    if (requestToken === 0) void loadDailyRecommend();
+  });
+});
+
+onBeforeUnmount(() => {
+  stopAuthReadyWatch?.();
+  stopAuthReadyWatch = null;
+});
 
 defineExpose({
   showPlaylist,
@@ -213,7 +237,8 @@ const onCardClick = (card) => {
   transform: translateY(-50%);
   margin: 0;
   color: rgba(254, 254, 254, 0.55);
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
+  font-weight: var(--jello-font-weight, 300);
   font-size: 13px;
   line-height: 18px;
   text-align: center;

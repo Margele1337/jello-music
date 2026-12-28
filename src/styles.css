@@ -1,6 +1,16 @@
+@font-face {
+  font-family: 'SigmaLogo';
+  src: url('./assets/sigma/fonts/Roboto-Variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
 :root {
   color-scheme: dark;
-  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  --jello-font-ui: 'Inter Variable', 'Noto Sans SC Variable', 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --jello-font-weight: 300;
+  font-family: var(--jello-font-ui);
   background: #0e0c12;
   color: #f2eef6;
 }

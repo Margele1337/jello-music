@@ -97,8 +97,7 @@ defineEmits(['click']);
   position: absolute;
   left: 10px;
   right: 10px;
-  /* 与 sigmarebase 一致：Jello 原版字体；盒宽 163 保留左右 10px 边距，盒高 18 匹配 sans-12 行高避免上下裁字 */
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 12px;
   line-height: 18px;
   color: #fefefe;

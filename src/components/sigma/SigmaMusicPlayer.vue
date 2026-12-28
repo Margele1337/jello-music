@@ -109,7 +109,6 @@ import forwardsImg from '../../assets/sigma/music/forwards.png';
 import backwardsImg from '../../assets/sigma/music/backwards.png';
 import bgImg from '../../assets/sigma/music/bg.png';
 import artworkImg from '../../assets/sigma/music/artwork.png';
-import sigmaFontUrl from '../../assets/sigma/fonts/Roboto-Variable.ttf';
 import SigmaSmallImage from './SigmaSmallImage.vue';
 import SigmaChangingButton from './SigmaChangingButton.vue';
 import SigmaVolumeSlider from './SigmaVolumeSlider.vue';
@@ -138,21 +137,6 @@ const props = defineProps({
 const auth = useAuthStore();
 
 const emit = defineEmits(['request-login', 'request-settings', 'request-lyrics', 'toggle-spectrum']);
-
-const FONT_STYLE_ID = 'sigma-ui-fonts';
-if (typeof document !== 'undefined') {
-  let style = document.getElementById(FONT_STYLE_ID);
-  if (!style) {
-    style = document.createElement('style');
-    style.id = FONT_STYLE_ID;
-    document.head.appendChild(style);
-  }
-  style.textContent = `
-    @font-face { font-family: 'SigmaLight'; src: url('${sigmaFontUrl}') format('truetype'); font-weight: 400; font-style: normal; }
-    @font-face { font-family: 'SigmaMedium'; src: url('${sigmaFontUrl}') format('truetype'); font-weight: 400; font-style: normal; }
-    @font-face { font-family: 'SigmaVariable'; src: url('${sigmaFontUrl}') format('truetype'); font-weight: 100 900; font-style: normal; }
-  `;
-}
 
 const currentSong = computed(() => props.player?.currentSong || null);
 const playing = computed(() => !!props.player?.playing);
@@ -634,7 +618,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   /* 透明底：让 Sigma 覆盖层的「半透明 + 背景模糊」透出来（原版浮在虚化画面上） */
   background: transparent;
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
+  font-weight: var(--jello-font-weight, 300);
   user-select: none;
   /* 原版 field20873：收起 80ms 淡到 50%，滑出 150ms 淡回 100% */
   opacity: 1;
@@ -765,7 +750,7 @@ onBeforeUnmount(() => {
 .smp-time-left,
 .smp-time-right {
   position: absolute;
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
   font-size: 14px;
   line-height: 16px;
   color: #fefefe;
@@ -799,7 +784,7 @@ onBeforeUnmount(() => {
   top: 523px;
   width: 64px;
   height: 18px;
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
   pointer-events: none;
 }
 
@@ -824,6 +809,7 @@ onBeforeUnmount(() => {
 .smp-time-left {
   left: 264px;
   top: 565px;
+  font-variant-numeric: tabular-nums;
 }
 
 .smp-time-right {
@@ -831,6 +817,7 @@ onBeforeUnmount(() => {
   top: 565px;
   width: 50px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ===== Logo ===== */
@@ -838,7 +825,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 55px;
   top: 14px;
-  font-family: 'SigmaVariable', 'SigmaLight', sans-serif;
+  font-family: 'SigmaLogo', var(--jello-font-ui);
   font-weight: 200;
   font-size: 40px;
   line-height: 44px;
@@ -850,7 +837,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 135px;
   top: 42px;
-  font-family: 'SigmaVariable', 'SigmaLight', sans-serif;
+  font-family: 'SigmaLogo', var(--jello-font-ui);
   font-weight: 300;
   font-size: 20px;
   line-height: 22px;

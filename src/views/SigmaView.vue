@@ -132,7 +132,8 @@ onMounted(() => {
   padding: 7px 14px;
   background: rgba(1, 1, 1, 0.72);
   color: rgba(254, 254, 254, 0.9);
-  font-family: 'SigmaLight', sans-serif;
+  font-family: var(--jello-font-ui);
+  font-weight: var(--jello-font-weight, 300);
   font-size: 13px;
   line-height: 16px;
   white-space: nowrap;

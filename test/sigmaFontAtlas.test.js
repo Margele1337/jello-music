@@ -54,3 +54,27 @@ test('SigmaThumbnailButton reserves horizontal padding and full lineHeight to av
   assert.match(sfc, /:box-height="18"/);
   assert.match(sfc, /left:\s*10px;\s*\r?\n\s*right:\s*10px;/);
 });
+
+test('UI uses bundled Inter Variable + Noto Sans SC Variable vector fonts', () => {
+  const mainJs = readRepoFile('src/main.js');
+  const styles = readRepoFile('src/styles.css');
+  const sigmaText = readRepoFile('src/components/sigma/SigmaText.vue');
+  const sigmaTextField = readRepoFile('src/components/sigma/SigmaTextField.vue');
+  const sigmaPlayer = readRepoFile('src/components/sigma/SigmaMusicPlayer.vue');
+
+  assert.ok(mainJs.includes("import '@fontsource-variable/inter';"));
+  assert.ok(mainJs.includes("import '@fontsource-variable/noto-sans-sc';"));
+  assert.match(styles, /--jello-font-ui:\s*'Inter Variable',\s*'Noto Sans SC Variable'/);
+  assert.ok(!sigmaText.includes('loadSigmaAtlas'));
+  assert.ok(!sigmaText.includes('<canvas'));
+  assert.ok(!sigmaTextField.includes('loadSigmaAtlas'));
+  assert.ok(!sigmaTextField.includes('<canvas'));
+  assert.ok(!sigmaPlayer.includes('Roboto-Variable.ttf'));
+  assert.ok(!sigmaPlayer.includes('SigmaLight'));
+  assert.ok(!sigmaPlayer.includes('SigmaVariable'));
+  assert.ok(sigmaPlayer.includes('tabular-nums'));
+  assert.ok(styles.includes("font-family: 'SigmaLogo'"));
+  assert.ok(styles.includes('Roboto-Variable.ttf'));
+  assert.match(sigmaPlayer, /\.smp-logo\s*\{[\s\S]*?'SigmaLogo'/);
+  assert.match(readRepoFile('src/views/SettingsView.vue'), /\.settings-logo\s*\{[\s\S]*?'SigmaLogo'/);
+});
