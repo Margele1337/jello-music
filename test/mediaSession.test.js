@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
+  applyMediaMetadata,
+  applyPlaybackState,
   buildMediaMetadata,
   buildPositionState,
   initMediaSession,
@@ -51,4 +55,62 @@ test('init/teardown are safe without a mediaSession implementation', () => {
   // node 环境没有 navigator.mediaSession：不得抛异常
   assert.equal(initMediaSession({ play() {} }), false);
   teardownMediaSession();
+});
+
+test('mediaSession handles stop action, immediate metadata, and none playbackState', async () => {
+  const handlers = {};
+  const metadataWrites = [];
+  const fakeSession = {
+    playbackState: 'none',
+    metadata: null,
+    setActionHandler(action, fn) { handlers[action] = fn; },
+    setPositionState() {}
+  };
+  Object.defineProperty(fakeSession, 'metadata', {
+    get() { return metadataWrites.at(-1) ?? null; },
+    set(v) { metadataWrites.push(v); }
+  });
+  const prevNav = globalThis.navigator;
+  const prevMeta = globalThis.MediaMetadata;
+  const prevImage = globalThis.Image;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaSession: fakeSession } });
+  globalThis.MediaMetadata = class FakeMetadata { constructor(init) { Object.assign(this, init); } };
+  globalThis.Image = class FakeImage {
+    set src(_v) {
+      setTimeout(() => this.onerror?.(), 5);
+    }
+  };
+  try {
+    let stopped = 0;
+    assert.equal(initMediaSession({ pause() { stopped += 1; } }), true);
+    assert.equal(typeof handlers.stop, 'function');
+    handlers.stop();
+    assert.equal(stopped, 1);
+
+    applyPlaybackState(false, false);
+    assert.equal(fakeSession.playbackState, 'none');
+    applyPlaybackState(false, true);
+    assert.equal(fakeSession.playbackState, 'paused');
+    applyPlaybackState(true, true);
+    assert.equal(fakeSession.playbackState, 'playing');
+
+    const pending = applyMediaMetadata({ name: 'Song', author: 'Artist', img: 'https://cdn/slow.jpg' }, 'fallback.png');
+    // 封面尚未返回前 metadata 已立即写入
+    assert.equal(metadataWrites.length, 1);
+    assert.equal(metadataWrites[0].title, 'Song');
+    await pending;
+    assert.equal(metadataWrites.length, 2);
+    assert.deepEqual(metadataWrites[1].artwork, [{ src: 'fallback.png' }]);
+  } finally {
+    teardownMediaSession();
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: prevNav });
+    globalThis.MediaMetadata = prevMeta;
+    globalThis.Image = prevImage;
+  }
+});
+
+test('mediaShortcuts skips globalShortcut media keys on win32 so SMTC stays active', () => {
+  const source = fs.readFileSync(fileURLToPath(new URL('../electron/services/mediaShortcuts.js', import.meta.url)), 'utf8');
+  assert.match(source, /platform !== 'win32'/);
+  assert.match(source, /if \(!shouldRegisterGlobalMediaKeys\(platform\)\) return;/);
 });

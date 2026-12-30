@@ -323,12 +323,13 @@ const startMediaPositionTimer = () => {
 if (!isHudRoute.value) {
   watch(() => player.currentSong?.hash, () => {
     void applyMediaMetadata(player.currentSong, defaultArtwork);
+    applyPlaybackState(!!player.playing, !!player.currentSong);
     if (player.currentSong) syncMediaPosition();
     else clearPositionState();
   });
 
   watch(() => player.playing, (playing) => {
-    applyPlaybackState(playing);
+    applyPlaybackState(playing, !!player.currentSong);
     if (playing) {
       startMediaPositionTimer();
     } else {
@@ -389,6 +390,7 @@ onMounted(async () => {
         if (!player.playing) player.togglePlayPause();
       },
       pause: () => player.pause(),
+      stop: () => player.pause(),
       previous: () => player.playPrevious(),
       next: () => player.playNext(),
       seekRelative: (delta) => player.seekBy(delta),
@@ -400,7 +402,7 @@ onMounted(async () => {
       }
     });
     void applyMediaMetadata(player.currentSong, defaultArtwork);
-    applyPlaybackState(player.playing);
+    applyPlaybackState(player.playing, !!player.currentSong);
     if (player.playing) startMediaPositionTimer();
   }
 

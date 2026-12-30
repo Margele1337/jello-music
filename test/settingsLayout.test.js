@@ -49,3 +49,10 @@ test('Spectrum settings remove 预设样式 and organize items into clear subgro
   assert.match(sections, /group:\s*'条形与节奏'/);
   assert.match(sections, /group:\s*'歌曲信息卡'/);
 });
+
+test('System settings expose bridge toggle and conditional port field', () => {
+  const sections = readRepoFile('src/config/settingSections.js');
+  assert.match(sections, /key:\s*'bridgeEnabled'/);
+  assert.match(sections, /key:\s*'bridgePort'/);
+  assert.match(sections, /visible:\s*\(\)\s*=>\s*!!settings\.bridgeEnabled/);
+});

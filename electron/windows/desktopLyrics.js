@@ -176,6 +176,8 @@ export const syncDesktopLyrics = (enabled) => {
 
 export const getDesktopLyricsWindow = () => lyricsWindow;
 
+export const getLastDesktopLyrics = () => lastLyrics;
+
 export const sendDesktopLyricsLyrics = (payload) => {
   lastLyrics = payload;
   if (!lyricsWindow || lyricsWindow.isDestroyed()) return;

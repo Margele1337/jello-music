@@ -17,6 +17,7 @@ export const IPC = Object.freeze({
   // 代理/RPC 连通性自检：主进程代发请求，渲染层拿不到 Proxy-Authorization 能力
   NET_TEST_PROXY: 'net:test-proxy',
   NET_TEST_API_BASE: 'net:test-api-base',
+  NET_TEST_BRIDGE: 'net:test-bridge',
   // GPU 开关等「需重启」项：主进程只记账，重启动作由用户点「立即重启」触发
   APP_RESTART: 'app:restart',
   PLAYER_COMMAND: 'player:command',

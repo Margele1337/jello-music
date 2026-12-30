@@ -33,6 +33,7 @@ import { installSigmaSizeGuard } from './services/sigmaSizeGuard.js';
 // 顶层 import 即触发 jello-media 协议的 privileged 注册（必须先于 app ready）
 import { initMediaProxy, stopMediaProxy } from './services/mediaProxy.js';
 import { stopForegroundFullscreenWatcher } from './services/fullscreenWatcher.js';
+import { syncNowPlayingServer, stopNowPlayingServer } from './services/nowPlayingServer.js';
 
 // Keep the clean-room app's settings/session isolated from the legacy GPL app.
 app.setName('Jello Music Clean');
@@ -435,6 +436,7 @@ app.whenReady().then(async () => {
     console.error('[sidecar] 启动失败:', error.message);
   });
   createWindow();
+  syncNowPlayingServer(() => mainWindow, getSettings());
   syncDesktopLyrics(getSettings().desktopLyrics);
   syncSpectrumHud(getSettings().spectrum);
   initGlobalKeyListener({ onRightShift: handleRightShift });
@@ -476,6 +478,7 @@ app.on('before-quit', (event) => {
   stopDockAnimation();
   stopUpdater();
   stopMediaProxy();
+  stopNowPlayingServer();
   customTrayMenu.cleanup();
   destroyDesktopLyrics();
   destroySpectrumHud();

@@ -54,6 +54,7 @@ export const initMediaSession = (handlers = {}) => {
   const session = navigator.mediaSession;
   session.setActionHandler('play', safe(() => handlers.play?.()));
   session.setActionHandler('pause', safe(() => handlers.pause?.()));
+  session.setActionHandler('stop', safe(() => (handlers.stop ? handlers.stop() : handlers.pause?.())));
   session.setActionHandler('previoustrack', safe(() => handlers.previous?.()));
   session.setActionHandler('nexttrack', safe(() => handlers.next?.()));
   session.setActionHandler('seekbackward', seekBy(-1));
@@ -65,24 +66,43 @@ export const initMediaSession = (handlers = {}) => {
   return true;
 };
 
-// 封面可达性探测：远端封面加载失败（防盗链/离线）时回退到内置图
-export const probeArtwork = (src, fallbackSrc) => new Promise((resolve) => {
+// 封面可达性探测：远端封面加载失败（防盗链/离线）或超时时回退到内置图，
+// 避免挂起的图片请求把 SMTC metadata 卡住
+const ARTWORK_PROBE_TIMEOUT_MS = 2500;
+
+export const probeArtwork = (src, fallbackSrc, timeoutMs = ARTWORK_PROBE_TIMEOUT_MS) => new Promise((resolve) => {
   if (!src) {
     resolve(fallbackSrc || '');
     return;
   }
+  let settled = false;
+  const finish = (value) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    resolve(value);
+  };
+  const timer = setTimeout(() => finish(fallbackSrc || ''), timeoutMs);
   try {
     const img = new Image();
-    img.onload = () => resolve(src);
-    img.onerror = () => resolve(fallbackSrc || '');
+    img.onload = () => finish(src);
+    img.onerror = () => finish(fallbackSrc || '');
     img.src = src;
   } catch {
-    resolve(fallbackSrc || '');
+    finish(fallbackSrc || '');
   }
 });
 
 // 快速切歌时旧封面探测可能后返回：递增 token 丢弃过期结果，避免错封面覆盖新 metadata
 let metadataToken = 0;
+
+const writeMetadata = (song, artworkSrc) => {
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata(buildMediaMetadata(song, artworkSrc));
+  } catch {
+    /* 平台不支持 MediaMetadata 时静默降级 */
+  }
+};
 
 export const applyMediaMetadata = async (song, fallbackArtwork) => {
   if (!hasMediaSession()) return;
@@ -95,19 +115,20 @@ export const applyMediaMetadata = async (song, fallbackArtwork) => {
     }
     return;
   }
+  // 立即写入曲目信息，保证 SMTC 会话零延迟激活；封面探测失败再回退内置图
+  const initialArtwork = song.img || fallbackArtwork || '';
+  writeMetadata(song, initialArtwork);
+  if (!song.img) return;
   const artworkSrc = await probeArtwork(song.img, fallbackArtwork);
-  if (token !== metadataToken || !hasMediaSession()) return;
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata(buildMediaMetadata(song, artworkSrc));
-  } catch {
-    /* 平台不支持 MediaMetadata 时静默降级 */
-  }
+  if (token !== metadataToken || !hasMediaSession() || artworkSrc === initialArtwork) return;
+  writeMetadata(song, artworkSrc);
 };
 
-export const applyPlaybackState = (playing) => {
+export const applyPlaybackState = (playing, hasSong = true) => {
   if (!hasMediaSession()) return;
   try {
-    navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+    if (playing) navigator.mediaSession.playbackState = 'playing';
+    else navigator.mediaSession.playbackState = hasSong ? 'paused' : 'none';
   } catch {
     /* ignore */
   }
@@ -136,7 +157,7 @@ export const clearPositionState = () => {
 export const teardownMediaSession = () => {
   metadataToken += 1;
   if (!hasMediaSession()) return;
-  for (const action of ['play', 'pause', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto']) {
+  for (const action of ['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto']) {
     try {
       navigator.mediaSession.setActionHandler(action, null);
     } catch {

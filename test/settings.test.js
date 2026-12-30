@@ -4,6 +4,7 @@ import {
   QUALITY_VALUES,
   SETTING_DEFAULTS,
   nextLowerQuality,
+  normalizeBridgePort,
   qualityLabel,
   sanitizeSettings
 } from '../shared/settings.js';
@@ -143,4 +144,21 @@ test('sanitize validates new audio/system settings', () => {
   assert.deepEqual(sanitizeSettings({ desktopLyricsFont: 'Noto Sans SC' }), {
     desktopLyricsFont: 'Noto Sans SC'
   });
+});
+
+test('bridge port settings default off and validate integer port range 1024-65535', () => {
+  assert.equal(SETTING_DEFAULTS.bridgeEnabled, false);
+  assert.equal(SETTING_DEFAULTS.bridgePort, 10768);
+  assert.equal(normalizeBridgePort(10768), 10768);
+  assert.equal(normalizeBridgePort('23456'), 23456);
+  assert.equal(normalizeBridgePort(1023), null);
+  assert.equal(normalizeBridgePort(65536), null);
+  assert.equal(normalizeBridgePort(10768.5), null);
+  assert.equal(normalizeBridgePort('abc'), null);
+  assert.equal(normalizeBridgePort(''), null);
+  assert.deepEqual(sanitizeSettings({ bridgeEnabled: true, bridgePort: '18888' }), {
+    bridgeEnabled: true,
+    bridgePort: 18888
+  });
+  assert.deepEqual(sanitizeSettings({ bridgeEnabled: 'yes', bridgePort: 80 }), {});
 });

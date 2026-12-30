@@ -26,6 +26,15 @@ export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
 export const SPECTRUM_PRESET_VALUES = Object.freeze(['legacy']);
 
 export const API_BASE_URL_MODES = Object.freeze(['default', 'custom']);
+export const BRIDGE_PORT_MIN = 1024;
+export const BRIDGE_PORT_MAX = 65535;
+
+export const normalizeBridgePort = (value) => {
+  if (value === '' || value === null || value === undefined) return null;
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < BRIDGE_PORT_MIN || num > BRIDGE_PORT_MAX) return null;
+  return num;
+};
 
 
 // 安全白名单单点：主进程 sanitize、设置页文案（addressChecks.js）与媒体协议
@@ -150,6 +159,9 @@ export const SETTING_DEFAULTS = Object.freeze({
   proxyUrl: '',
   apiBaseUrlMode: 'default',
   apiBaseUrl: '',
+  // 本机只读 HTTP 桥接服务（默认关闭，供外部软件读取播放状态/封面/歌词）
+  bridgeEnabled: false,
+  bridgePort: 10768,
   // false = 关闭硬件加速并走软件合成（改后需重启生效，UI 自己提示）
   gpuAcceleration: true
 });
@@ -186,8 +198,14 @@ export const sanitizeSettings = (patch) => {
       || key === 'spectrumInfoVisible' || key === 'spectrumLocked' || key === 'spectrumMouseFade'
       || key === 'hotkeyIntroSeen'
       || key === 'loudnessNormalization' || key === 'autoStart' || key === 'preventAppSuspension'
-      || key === 'proxyEnabled' || key === 'gpuAcceleration') {
+      || key === 'proxyEnabled' || key === 'bridgeEnabled' || key === 'gpuAcceleration') {
       if (typeof value === 'boolean') next[key] = value;
+      continue;
+    }
+
+    if (key === 'bridgePort') {
+      const port = normalizeBridgePort(value);
+      if (port !== null) next.bridgePort = port;
       continue;
     }
 

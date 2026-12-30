@@ -126,7 +126,8 @@ contextBridge.exposeInMainWorld('jello', {
   net: {
     // 代理连通性：主进程用独立 session 代发（渲染层 fetch 无法设 agent）
     testProxy: (input) => ipcRenderer.invoke('net:test-proxy', asUrlPayload(input)),
-    testApiBase: (input) => ipcRenderer.invoke('net:test-api-base', asUrlPayload(input))
+    testApiBase: (input) => ipcRenderer.invoke('net:test-api-base', asUrlPayload(input)),
+    testBridge: (port) => ipcRenderer.invoke('net:test-bridge', { port })
   },
   api: {
     request: (request) => ipcRenderer.invoke('api:request', request)

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import {
   SETTING_DEFAULTS,
   normalizeApiBaseUrl,
+  normalizeBridgePort,
   normalizeProxyUrl
 } from '../../shared/settings.js';
 import {
@@ -214,6 +215,11 @@ const apiHint = ref(null);
 const apiTesting = ref(false);
 const apiFocused = ref(false);
 
+const bridgeDraft = ref('');
+const bridgeHint = ref(null);
+const bridgeTesting = ref(false);
+const bridgeFocused = ref(false);
+
 watch(() => settings.proxyUrl, (value) => {
   if (proxyFocused.value) return;
   proxyDraft.value = String(value || '');
@@ -222,6 +228,11 @@ watch(() => settings.proxyUrl, (value) => {
 watch(() => settings.apiBaseUrl, (value) => {
   if (apiFocused.value) return;
   apiDraft.value = String(value || '');
+}, { immediate: true });
+
+watch(() => settings.bridgePort, (value) => {
+  if (bridgeFocused.value) return;
+  bridgeDraft.value = String(value ?? SETTING_DEFAULTS.bridgePort);
 }, { immediate: true });
 
 // 「输入被 sanitize 静默拒绝」的判定见 components/settings/addressChecks.js
@@ -312,6 +323,51 @@ const runApiBaseTest = async () => {
     apiHint.value = { tone: 'error', text: `连接失败：${error?.message || '未知错误'}` };
   } finally {
     apiTesting.value = false;
+  }
+};
+
+const saveBridgePort = async () => {
+  const typed = bridgeDraft.value.trim();
+  const validPort = normalizeBridgePort(typed);
+  if (validPort === null) {
+    bridgeDraft.value = String(settings.bridgePort ?? SETTING_DEFAULTS.bridgePort);
+    bridgeHint.value = { tone: 'error', text: '端口无效，需为 1024–65535 的整数' };
+    return;
+  }
+  if (validPort === Number(settings.bridgePort)) {
+    bridgeDraft.value = String(validPort);
+    return;
+  }
+  try {
+    await settings.update({ bridgePort: validPort });
+    bridgeDraft.value = String(settings.bridgePort);
+    bridgeHint.value = { tone: 'ok', text: `桥接端口已更新：http://127.0.0.1:${settings.bridgePort}` };
+  } catch (error) {
+    bridgeHint.value = { tone: 'error', text: error?.message || '保存桥接端口失败' };
+  }
+};
+
+const runBridgeTest = async () => {
+  const bridge = window.jello?.net?.testBridge;
+  if (!bridge) {
+    bridgeHint.value = { tone: 'error', text: '当前版本不支持桥接端口探测' };
+    return;
+  }
+  const candidate = normalizeBridgePort(bridgeDraft.value) ?? normalizeBridgePort(settings.bridgePort);
+  if (candidate === null) {
+    bridgeHint.value = { tone: 'error', text: '端口无效，需为 1024–65535 的整数' };
+    return;
+  }
+  bridgeTesting.value = true;
+  try {
+    const result = await bridge(candidate);
+    bridgeHint.value = result?.ok
+      ? { tone: 'ok', text: `桥接服务正常：http://127.0.0.1:${result.port}` }
+      : { tone: 'error', text: `连接失败：${result?.error || '未知错误'}` };
+  } catch (error) {
+    bridgeHint.value = { tone: 'error', text: `连接失败：${error?.message || '未知错误'}` };
+  } finally {
+    bridgeTesting.value = false;
   }
 };
 
@@ -757,6 +813,12 @@ const settingSections = buildSettingSections({
   apiTesting,
   saveApiBaseUrl,
   runApiBaseTest,
+  bridgeDraft,
+  bridgeHint,
+  bridgeFocused,
+  bridgeTesting,
+  saveBridgePort,
+  runBridgeTest,
   openLogs,
   exportLogs,
   version,

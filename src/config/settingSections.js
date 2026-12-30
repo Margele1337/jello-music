@@ -27,6 +27,12 @@ export const buildSettingSections = ({
   apiTesting,
   saveApiBaseUrl,
   runApiBaseTest,
+  bridgeDraft,
+  bridgeHint,
+  bridgeFocused,
+  bridgeTesting,
+  saveBridgePort,
+  runBridgeTest,
   openLogs,
   exportLogs,
   version,
@@ -349,6 +355,39 @@ export const buildSettingSections = ({
         onButton: () => runApiBaseTest(),
         hint: () => apiHint.value,
         description: '仅允许 https，或指向本机的 http（127.0.0.1 / localhost）：token、userid、dfid 等凭据会随请求头外发，明文出网等于泄露。'
+      },
+      {
+        key: 'bridgeEnabled',
+        control: 'toggle',
+        icon: 'link',
+        label: '外部桥接端口',
+        description: '开启本机只读 HTTP 桥接服务（仅监听 127.0.0.1），供其他软件读取当前播放状态、封面与歌词；默认关闭。',
+        hint: () => (settings.bridgeEnabled
+          ? { tone: '', text: `接口地址：http://127.0.0.1:${settings.bridgePort}/api/v1/playback/now-playing` }
+          : null)
+      },
+      {
+        key: 'bridgePort',
+        control: 'field',
+        icon: 'sliders',
+        label: '桥接端口',
+        visible: () => !!settings.bridgeEnabled,
+        placeholder: '10768',
+        getValue: () => bridgeDraft.value,
+        setValue: (value) => {
+          bridgeDraft.value = value;
+          bridgeHint.value = null;
+        },
+        onFocus: () => { bridgeFocused.value = true; },
+        onBlur: () => {
+          bridgeFocused.value = false;
+          void saveBridgePort();
+        },
+        buttonText: () => (bridgeTesting.value ? '测试中…' : '测试'),
+        buttonDisabled: () => bridgeTesting.value,
+        onButton: () => runBridgeTest(),
+        hint: () => bridgeHint.value,
+        description: '范围 1024–65535（默认 10768）；提供 /health、/api/v1/playback/now-playing、/api/v1/playback/lyrics 与 /api/v1/playback/cover。'
       },
       {
         key: 'log',

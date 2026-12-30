@@ -9,6 +9,7 @@ import { clearAuthSession, getProfile, resetDeviceCookies } from '../services/au
 import { restartSidecar } from '../services/sidecar.js';
 import { applyProxySettings, proxyUrlForSidecar, testProxy } from '../services/proxyService.js';
 import { testApiBaseUrl } from '../services/apiEndpoint.js';
+import { syncNowPlayingServer, testBridgeConnection } from '../services/nowPlayingServer.js';
 import { exportLogsDialog } from '../services/logSink.js';
 import { syncTray } from '../tray.js';
 import {
@@ -140,6 +141,11 @@ export const registerIpc = (windows, intents = {}) => {
     return testApiBaseUrl(payload?.url ?? payload);
   });
 
+  ipcMain.handle(IPC.NET_TEST_BRIDGE, async (event, payload) => {
+    assertTrusted(event, 'main');
+    return testBridgeConnection(payload?.port ?? payload);
+  });
+
   // GPU 开关之类「重启后才生效」的设置：重启动作由用户点确认，主进程只负责
   // relaunch + 退出（走 before-quit 清理链，把 sidecar 与 session 落盘做完）
   ipcMain.handle(IPC.APP_RESTART, (event) => {
@@ -187,6 +193,10 @@ export const registerIpc = (windows, intents = {}) => {
     }
     if (next.apiBaseUrlMode !== previous.apiBaseUrlMode || next.apiBaseUrl !== previous.apiBaseUrl) {
       resetDeviceRegistration();
+    }
+
+    if (next.bridgeEnabled !== previous.bridgeEnabled || next.bridgePort !== previous.bridgePort) {
+      syncNowPlayingServer(windows.main, next);
     }
 
     if (next.minimizeToTray !== previous.minimizeToTray) {
